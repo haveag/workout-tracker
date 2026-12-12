@@ -335,15 +335,28 @@
     background: var(--bg-card); border: 1px solid var(--border);
     border-radius: var(--radius); padding: 12px; box-shadow: var(--shadow);
   }
-  .pattern-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .pattern-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; cursor: pointer; user-select: none; }
   .pattern-head h3, .panel h3 { margin: 0 0 8px; font-size: 14.5px; font-weight: 800; }
-  .pattern-head h3 { margin: 0; }
+  .pattern-head h3 { margin: 0; display: flex; align-items: center; gap: 6px; }
+  .pattern-chev { font-size: 11px; color: var(--text-dim); transition: transform 0.15s; display: inline-block; }
+  .pattern-card.collapsed .pattern-chev { transform: rotate(-90deg); }
+  .pattern-body { margin-top: 4px; }
+  .pattern-card.collapsed .pattern-body { display: none; }
+  .pattern-item-wrap { border-top: 1px solid var(--border); }
   .pattern-item {
     display: flex; justify-content: space-between; align-items: center;
-    padding: 7px 0; border-top: 1px solid var(--border); font-size: 12.5px;
+    padding: 8px 2px; font-size: 12.5px; cursor: pointer; user-select: none;
   }
+  .pattern-item:active { opacity: 0.75; }
   .pattern-item small { color: var(--text-muted); display: block; font-size: 11px; }
   .pattern-stat { text-align: right; font-family: var(--mono); font-size: 11.5px; }
+  .pattern-detail {
+    display: none; padding: 8px 10px 10px; margin-bottom: 6px;
+    background: var(--bg-soft); border-radius: 8px; font-size: 11.5px; color: var(--text-muted);
+  }
+  .pattern-item-wrap.open .pattern-detail { display: block; }
+  .pattern-detail-row { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+  .pattern-hist-line { font-family: var(--mono); font-size: 11px; color: var(--text-dim); margin-top: 2px; }
 
   .growth-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
   @media (min-width: 820px) { .growth-grid { grid-template-columns: 1fr 1.2fr; align-items: start; } }
@@ -491,7 +504,6 @@
       </div>
     </div>
   </section>
-
 
   <div class="backup-box" style="margin-top:14px;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--bg-soft);">
     <div style="font-size:12px;font-weight:700;margin-bottom:8px;color:var(--text);">📦 기록·루틴 백업 (쩰리에게 전달용)</div>
@@ -1963,45 +1975,124 @@ document.getElementById("finishBtn").onclick = () => {
 function renderPatterns() {
   const groups = {
     "수평밀기 · 모음 (가슴)": [],
-    "수직밀기 (어깨·가슴)": [],
+    "어깨 (수직밀기 · 측면 · 후면)": [],
     "수평당기기 (등)": [],
     "수직당기기 (등)": [],
-    "하체 (밀기·당기기)": [],
-    "팔 · 승모 · 복근": []
+    "하체 (밀기 · 당기기 · 무릎폄)": [],
+    "팔 (이두 · 삼두)": [],
+    "승모근 · 허리": [],
+    "코어 · 복근": []
   };
+  const varStats = getVariantStats();
+  const hist = getHistory();
   Object.keys(DEFAULT_DAYS).forEach(dk => {
     getRoutine(dk).forEach(ex => {
-      const item = { ...ex, dayLabel: DEFAULT_DAYS[dk].label };
+      const vName = ex.selected || ex.name;
+      const vStat = varStats[vName];
+      const dispW = (vStat && vStat.weight !== undefined && vStat.weight !== null) ? Number(vStat.weight) : ex.weight;
+      const dispReps = (vStat && vStat.lastReps && vStat.lastReps.length) ? vStat.lastReps : (ex.lastReps || []);
+      const dispNote = (vStat && vStat.note) ? vStat.note : (ex.memo || "");
+      const item = { ...ex, dayKey: dk, dayLabel: DEFAULT_DAYS[dk].label, dispW, dispReps, dispNote };
       if (ex.pattern === "수평밀기" || ex.pattern === "수평모음") groups["수평밀기 · 모음 (가슴)"].push(item);
-      else if (ex.pattern === "수직밀기") groups["수직밀기 (어깨·가슴)"].push(item);
+      else if (ex.pattern === "수직밀기" || ex.pattern === "측면어깨" || ex.pattern === "후면어깨") groups["어깨 (수직밀기 · 측면 · 후면)"].push(item);
       else if (ex.pattern === "수평당기기") groups["수평당기기 (등)"].push(item);
       else if (ex.pattern === "수직당기기") groups["수직당기기 (등)"].push(item);
-      else if (ex.pattern.startsWith("하체")) groups["하체 (밀기·당기기)"].push(item);
-      else groups["팔 · 승모 · 복근"].push(item);
+      else if (ex.pattern && (ex.pattern.startsWith("하체") || ex.pattern === "무릎폄")) groups["하체 (밀기 · 당기기 · 무릎폄)"].push(item);
+      else if (ex.pattern && ex.pattern.startsWith("팔")) groups["팔 (이두 · 삼두)"].push(item);
+      else if (ex.pattern === "승모/허리") groups["승모근 · 허리"].push(item);
+      else groups["코어 · 복근"].push(item);
     });
   });
 
+  const collapsedSet = new Set(JSON.parse(sessionStorage.getItem("wt_pat_collapsed") || "[]"));
+  const openItemKey = sessionStorage.getItem("wt_pat_open_item") || "";
   const grid = document.getElementById("patternGrid");
   grid.innerHTML = "";
   Object.entries(groups).forEach(([title, items]) => {
+    if (!items.length) return;
     const totalSets = items.reduce((a, x) => a + x.sets, 0);
     const card = document.createElement("div");
-    card.className = "pattern-card";
+    card.className = "pattern-card" + (collapsedSet.has(title) ? " collapsed" : "");
     card.innerHTML = `
-      <div class="pattern-head"><h3>${title}</h3><span class="badge b-etc">주 ${totalSets}세트</span></div>
-      ${items.map(it => `
-        <div class="pattern-item">
-          <div>
-            <strong>${it.selected || it.name}</strong>
-            <small>${it.dayLabel} · ${it.name} · ${it.sets}세트 · RIR ${it.rir}</small>
-          </div>
-          <div class="pattern-stat">
-            <div>${it.weight ? it.weight + "kg" : "맨몸/기본"}</div>
-            <small style="color:var(--text-dim);">${it.lastReps && it.lastReps.length ? it.lastReps.join("/") + "회" : "-"}</small>
-          </div>
-        </div>
-      `).join("")}
+      <div class="pattern-head">
+        <h3><span class="pattern-chev">▾</span>${title}</h3>
+        <span class="badge b-etc">주 ${totalSets}세트</span>
+      </div>
+      <div class="pattern-body">
+        ${items.map(it => {
+          const itemKey = `${it.dayKey}:${it.id}`;
+          const vName = it.selected || it.name;
+          const recentLogs = hist
+            .map(h => {
+              const found = (h.items || []).find(x => x.name === vName);
+              return found ? { date: h.date, day: h.day, maxW: found.maxW, vol: found.vol } : null;
+            })
+            .filter(Boolean)
+            .slice(0, 3);
+          return `
+            <div class="pattern-item-wrap ${openItemKey === itemKey ? "open" : ""}" data-key="${itemKey}">
+              <div class="pattern-item">
+                <div>
+                  <strong>${vName}</strong>
+                  <small>${it.dayLabel} · ${it.name} · ${it.sets}세트 · RIR ${it.rir}</small>
+                </div>
+                <div class="pattern-stat">
+                  <div>${it.dispW ? it.dispW + "kg" : "맨몸/기본"}</div>
+                  <small style="color:var(--text-dim);">${it.dispReps && it.dispReps.length ? it.dispReps.join("/") + "회" : "-"}</small>
+                </div>
+              </div>
+              <div class="pattern-detail">
+                <div class="pattern-detail-row">
+                  <span>목표 ${it.targetReps || "-"}회 · 휴식 ${it.rest || 60}초</span>
+                  <span>패턴: ${it.pattern}</span>
+                </div>
+                ${it.dispNote ? `<div style="color:var(--amber);margin-bottom:4px;">📝 ${it.dispNote.replace(/</g, "&lt;")}</div>` : ""}
+                <div style="margin-top:4px;">
+                  <strong style="color:var(--text);font-size:11px;">최근 기록</strong>
+                  ${recentLogs.length
+                    ? recentLogs.map(l => `<div class="pattern-hist-line">${l.date} (${l.day}) · 최고 ${l.maxW}kg · 볼륨 ${Number(l.vol || 0).toLocaleString()}kg</div>`).join("")
+                    : `<div class="pattern-hist-line">아직 완료 기록이 없어요</div>`}
+                </div>
+                <div style="margin-top:8px;text-align:right;">
+                  <button type="button" class="mini-btn jump-day-btn" data-day="${it.dayKey}" data-ex="${it.id}">🏋️ ${it.dayLabel}에서 열기</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join("")}
+      </div>
     `;
+    card.querySelector(".pattern-head").onclick = () => {
+      card.classList.toggle("collapsed");
+      const next = new Set(JSON.parse(sessionStorage.getItem("wt_pat_collapsed") || "[]"));
+      if (card.classList.contains("collapsed")) next.add(title);
+      else next.delete(title);
+      sessionStorage.setItem("wt_pat_collapsed", JSON.stringify(Array.from(next)));
+    };
+    card.querySelectorAll(".pattern-item-wrap").forEach(wrap => {
+      wrap.querySelector(".pattern-item").onclick = () => {
+        const key = wrap.dataset.key;
+        const willOpen = !wrap.classList.contains("open");
+        grid.querySelectorAll(".pattern-item-wrap.open").forEach(w => w.classList.remove("open"));
+        if (willOpen) {
+          wrap.classList.add("open");
+          sessionStorage.setItem("wt_pat_open_item", key);
+        } else {
+          sessionStorage.removeItem("wt_pat_open_item");
+        }
+      };
+    });
+    card.querySelectorAll(".jump-day-btn").forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        activeDay = btn.dataset.day;
+        expandedExId = btn.dataset.ex;
+        sessionStorage.setItem("wt_active_day", activeDay);
+        sessionStorage.setItem("wt_expanded_ex", expandedExId);
+        document.querySelector('.main-tab[data-tab="workout"]').click();
+        renderWorkout();
+      };
+    });
     grid.appendChild(card);
   });
 }
@@ -2010,7 +2101,7 @@ function partGroupOf(pattern) {
   if (pattern === "수평밀기" || pattern === "수평모음") return "가슴";
   if (pattern === "수직밀기" || pattern === "측면어깨" || pattern === "후면어깨") return "어깨";
   if (pattern === "수평당기기" || pattern === "수직당기기") return "등";
-  if (pattern && pattern.startsWith("하체")) return "하체";
+  if (pattern && (pattern.startsWith("하체") || pattern === "무릎폄")) return "하체";
   if (pattern && pattern.startsWith("팔")) return "팔";
   return "승모·허리·복근";
 }
