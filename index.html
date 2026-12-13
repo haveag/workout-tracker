@@ -810,7 +810,7 @@ const VARIANT_REST = {
   "원암 덤벨 로우": 90,
   "체스트 서포티드 로우": 90,
   "체스트 프레스 머신": 120,
-  "바벨 벤치프레스": 150,
+  "바벨 벤치프레스": 120,
   "덤벨 벤치프레스": 150,
   "펙덱 플라이": 60,
   "케이블 크로스오버": 60
@@ -821,7 +821,7 @@ const DEFAULT_DAYS = {
     label: "Day 1", sub: "상체 A",
     exercises: [
       { id: "d1_1", name: "승모근", pattern: "승모/허리", selected: "덤벨 슈러그", sets: 3, weight: 0, rir: "1", targetReps: "13~15", rest: 60, memo: "", lastReps: [] },
-      { id: "d1_2", name: "수평밀기 (가슴)", pattern: "수평밀기", selected: "바벨 벤치프레스", sets: 4, weight: 60, rir: "2", targetReps: "7~10", rest: 150, memo: "", lastReps: [] },
+      { id: "d1_2", name: "수평밀기 (가슴)", pattern: "수평밀기", selected: "바벨 벤치프레스", sets: 4, weight: 60, rir: "2", targetReps: "7~10", rest: 120, memo: "", lastReps: [] },
       { id: "d1_3", name: "수평당기기 (등)", pattern: "수평당기기", selected: "시티드 케이블 로우", sets: 4, weight: 40, rir: "2", targetReps: "10~12", rest: 90, memo: "", lastReps: [] },
       { id: "d1_4", name: "수평모음 (가슴)", pattern: "수평모음", selected: "펙덱 플라이", sets: 4, weight: 30, rir: "2", targetReps: "10~12", rest: 60, memo: "", lastReps: [] },
       { id: "d1_5", name: "수직당기기 (등)", pattern: "수직당기기", selected: "랫풀다운 (와이드)", sets: 3, weight: 40, rir: "2", targetReps: "8~12", rest: 90, memo: "", lastReps: [] },
@@ -939,8 +939,8 @@ function setSyncFirstSet(val) {
 
 function migrateRoutineIfNeeded() {
   const curVer = localStorage.getItem("wt_routine_version");
-  if (curVer === "18") return;
-  if (curVer !== "8" && curVer !== "9" && curVer !== "10" && curVer !== "11" && curVer !== "12" && curVer !== "13" && curVer !== "14" && curVer !== "15" && curVer !== "16" && curVer !== "17") {
+  if (curVer === "19") return;
+  if (curVer !== "8" && curVer !== "9" && curVer !== "10" && curVer !== "11" && curVer !== "12" && curVer !== "13" && curVer !== "14" && curVer !== "15" && curVer !== "16" && curVer !== "17" && curVer !== "18") {
     Object.keys(DEFAULT_DAYS).forEach(dk => {
       const rawR = localStorage.getItem("wt_routine_" + dk);
       if (!rawR) return;
@@ -1190,7 +1190,23 @@ function migrateRoutineIfNeeded() {
       }
     }
   } catch (e) {}
-  localStorage.setItem("wt_routine_version", "18");
+  // v19: 바벨 벤치프레스 휴식시간 120초(2분)로 조정
+  try {
+    ["day1", "day3"].forEach(dk => {
+      const rawR = localStorage.getItem("wt_routine_" + dk);
+      if (!rawR) return;
+      const list = JSON.parse(rawR);
+      let changed = false;
+      list.forEach(ex => {
+        if ((ex.selected || ex.name) === "바벨 벤치프레스" && ex.rest !== 120) {
+          ex.rest = 120;
+          changed = true;
+        }
+      });
+      if (changed) saveRoutine(dk, list);
+    });
+  } catch (e) {}
+  localStorage.setItem("wt_routine_version", "19");
 }
 migrateRoutineIfNeeded();
 
