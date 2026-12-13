@@ -850,6 +850,7 @@ const DEFAULT_DAYS = {
       { id: "d3_2", name: "수평밀기 (가슴)", pattern: "수평밀기", selected: "체스트 프레스 머신", sets: 4, weight: 60, rir: "1", targetReps: "9~12", rest: 120, memo: "", lastReps: [9, 8, 6, 4] },
       { id: "d3_3", name: "풀업", pattern: "수직당기기", selected: "어시스트 풀업", sets: 3, weight: 30, rir: "2", targetReps: "8~10", rest: 90, memo: "", lastReps: [8, 8, 5] },
       { id: "d3_4", name: "수평당기기 (등)", pattern: "수평당기기", selected: "체스트 서포티드 로우", sets: 4, weight: 40, rir: "2", targetReps: "10~12", rest: 90, memo: "", lastReps: [10, 9, 5] },
+      { id: "d3_5", name: "수평모음 (가슴)", pattern: "수평모음", selected: "케이블 크로스오버", sets: 4, weight: 15, rir: "2", targetReps: "10~12", rest: 60, memo: "", lastReps: [] },
       { id: "d3_6", name: "측면어깨", pattern: "측면어깨", selected: "사이드 레터럴 레이즈", sets: 4, weight: 10, rir: "1", targetReps: "10~12", rest: 60, memo: "각 5kg", lastReps: [10, 10, 10, 10] },
       { id: "d3_9", name: "후면어깨", pattern: "후면어깨", selected: "케이블 페이스풀", sets: 3, weight: 15, rir: "1", targetReps: "12~15", rest: 60, memo: "", lastReps: [] },
       { id: "d3_10", name: "몸통굴곡 (복근)", pattern: "코어/복근", selected: "행잉 레그레이즈", sets: 3, weight: 0, rir: "1", targetReps: "13~15", rest: 40, memo: "", lastReps: [] }
@@ -938,8 +939,8 @@ function setSyncFirstSet(val) {
 
 function migrateRoutineIfNeeded() {
   const curVer = localStorage.getItem("wt_routine_version");
-  if (curVer === "17") return;
-  if (curVer !== "8" && curVer !== "9" && curVer !== "10" && curVer !== "11" && curVer !== "12" && curVer !== "13" && curVer !== "14" && curVer !== "15" && curVer !== "16") {
+  if (curVer === "18") return;
+  if (curVer !== "8" && curVer !== "9" && curVer !== "10" && curVer !== "11" && curVer !== "12" && curVer !== "13" && curVer !== "14" && curVer !== "15" && curVer !== "16" && curVer !== "17") {
     Object.keys(DEFAULT_DAYS).forEach(dk => {
       const rawR = localStorage.getItem("wt_routine_" + dk);
       if (!rawR) return;
@@ -1175,7 +1176,21 @@ function migrateRoutineIfNeeded() {
       if (changed) saveRoutine(dk, list);
     });
   } catch (e) {}
-  localStorage.setItem("wt_routine_version", "17");
+  // v18: Day 3에 수평모음 (가슴) 추가
+  try {
+    const rawR3 = localStorage.getItem("wt_routine_day3");
+    if (rawR3) {
+      const list = JSON.parse(rawR3);
+      if (!list.some(ex => ex.pattern === "수평모음" || ex.id === "d3_5")) {
+        const newEx = { id: "d3_5", name: "수평모음 (가슴)", pattern: "수평모음", selected: "케이블 크로스오버", sets: 4, weight: 15, rir: "2", targetReps: "10~12", rest: 60, memo: "", lastReps: [] };
+        const idx = list.findIndex(ex => ex.id === "d3_4");
+        if (idx >= 0) list.splice(idx + 1, 0, newEx);
+        else list.push(newEx);
+        saveRoutine("day3", list);
+      }
+    }
+  } catch (e) {}
+  localStorage.setItem("wt_routine_version", "18");
 }
 migrateRoutineIfNeeded();
 
