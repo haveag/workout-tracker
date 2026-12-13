@@ -813,7 +813,11 @@ const VARIANT_REST = {
   "바벨 벤치프레스": 120,
   "덤벨 벤치프레스": 150,
   "펙덱 플라이": 60,
-  "케이블 크로스오버": 75
+  "케이블 크로스오버": 75,
+  "사이드 레터럴 레이즈": 45,
+  "머신 사레레": 45,
+  "케이블 사레레": 45,
+  "원암 케이블 사레레": 45
 };
 
 const DEFAULT_DAYS = {
@@ -825,7 +829,7 @@ const DEFAULT_DAYS = {
       { id: "d1_3", name: "수평당기기 (등)", pattern: "수평당기기", selected: "시티드 케이블 로우", sets: 4, weight: 40, rir: "2", targetReps: "10~12", rest: 90, memo: "", lastReps: [] },
       { id: "d1_4", name: "수평모음 (가슴)", pattern: "수평모음", selected: "펙덱 플라이", sets: 4, weight: 30, rir: "2", targetReps: "10~12", rest: 60, memo: "", lastReps: [] },
       { id: "d1_5", name: "수직당기기 (등)", pattern: "수직당기기", selected: "랫풀다운 (와이드)", sets: 3, weight: 40, rir: "2", targetReps: "8~12", rest: 90, memo: "", lastReps: [] },
-      { id: "d1_7", name: "측면어깨", pattern: "측면어깨", selected: "사이드 레터럴 레이즈", sets: 4, weight: 10, rir: "1", targetReps: "10~12", rest: 60, memo: "마지막 4kg 드롭", lastReps: [12, 12, 12, 8] },
+      { id: "d1_7", name: "측면어깨", pattern: "측면어깨", selected: "사이드 레터럴 레이즈", sets: 4, weight: 10, rir: "1", targetReps: "10~12", rest: 45, memo: "마지막 4kg 드롭", lastReps: [12, 12, 12, 8] },
       { id: "d1_10", name: "후면어깨", pattern: "후면어깨", selected: "리어 델트 플라이 머신", sets: 3, weight: 20, rir: "1", targetReps: "12~15", rest: 60, memo: "", lastReps: [] },
       { id: "d1_11", name: "몸통굴곡 (복근)", pattern: "코어/복근", selected: "크런치 머신", sets: 3, weight: 0, rir: "1", targetReps: "13~15", rest: 40, memo: "", lastReps: [] }
     ]
@@ -851,7 +855,7 @@ const DEFAULT_DAYS = {
       { id: "d3_3", name: "풀업", pattern: "수직당기기", selected: "어시스트 풀업", sets: 3, weight: 30, rir: "2", targetReps: "8~10", rest: 90, memo: "", lastReps: [8, 8, 5] },
       { id: "d3_4", name: "수평당기기 (등)", pattern: "수평당기기", selected: "체스트 서포티드 로우", sets: 4, weight: 40, rir: "2", targetReps: "10~12", rest: 90, memo: "", lastReps: [10, 9, 5] },
       { id: "d3_5", name: "수평모음 (가슴)", pattern: "수평모음", selected: "케이블 크로스오버", sets: 4, weight: 15, rir: "2", targetReps: "10~12", rest: 75, memo: "", lastReps: [] },
-      { id: "d3_6", name: "측면어깨", pattern: "측면어깨", selected: "사이드 레터럴 레이즈", sets: 4, weight: 10, rir: "1", targetReps: "10~12", rest: 60, memo: "각 5kg", lastReps: [10, 10, 10, 10] },
+      { id: "d3_6", name: "측면어깨", pattern: "측면어깨", selected: "사이드 레터럴 레이즈", sets: 4, weight: 10, rir: "1", targetReps: "10~12", rest: 45, memo: "각 5kg", lastReps: [10, 10, 10, 10] },
       { id: "d3_9", name: "후면어깨", pattern: "후면어깨", selected: "케이블 페이스풀", sets: 3, weight: 15, rir: "1", targetReps: "12~15", rest: 60, memo: "", lastReps: [] },
       { id: "d3_10", name: "몸통굴곡 (복근)", pattern: "코어/복근", selected: "행잉 레그레이즈", sets: 3, weight: 0, rir: "1", targetReps: "13~15", rest: 40, memo: "", lastReps: [] }
     ]
@@ -939,8 +943,8 @@ function setSyncFirstSet(val) {
 
 function migrateRoutineIfNeeded() {
   const curVer = localStorage.getItem("wt_routine_version");
-  if (curVer === "20") return;
-  if (curVer !== "8" && curVer !== "9" && curVer !== "10" && curVer !== "11" && curVer !== "12" && curVer !== "13" && curVer !== "14" && curVer !== "15" && curVer !== "16" && curVer !== "17" && curVer !== "18" && curVer !== "19") {
+  if (curVer === "21") return;
+  if (curVer !== "8" && curVer !== "9" && curVer !== "10" && curVer !== "11" && curVer !== "12" && curVer !== "13" && curVer !== "14" && curVer !== "15" && curVer !== "16" && curVer !== "17" && curVer !== "18" && curVer !== "19" && curVer !== "20") {
     Object.keys(DEFAULT_DAYS).forEach(dk => {
       const rawR = localStorage.getItem("wt_routine_" + dk);
       if (!rawR) return;
@@ -1222,7 +1226,24 @@ function migrateRoutineIfNeeded() {
       if (changed) saveRoutine(dk, list);
     });
   } catch (e) {}
-  localStorage.setItem("wt_routine_version", "20");
+  // v21: 사레레류 휴식시간 45초로 조정
+  try {
+    const latSet = new Set(["사이드 레터럴 레이즈", "머신 사레레", "케이블 사레레", "원암 케이블 사레레"]);
+    ["day1", "day3"].forEach(dk => {
+      const rawR = localStorage.getItem("wt_routine_" + dk);
+      if (!rawR) return;
+      const list = JSON.parse(rawR);
+      let changed = false;
+      list.forEach(ex => {
+        if (latSet.has(ex.selected || ex.name) && ex.rest !== 45) {
+          ex.rest = 45;
+          changed = true;
+        }
+      });
+      if (changed) saveRoutine(dk, list);
+    });
+  } catch (e) {}
+  localStorage.setItem("wt_routine_version", "21");
 }
 migrateRoutineIfNeeded();
 
