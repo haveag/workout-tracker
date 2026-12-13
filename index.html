@@ -646,9 +646,10 @@
 // One-time sync (2026-12-13): Pickle 미니앱의 최신 Day 1 기록·종목별 무게/횟수/메모를
 // 이미 기록이 있는 Chrome 설치본에도 새로고침 한 번으로 반영한다.
 (function() {
-  if (localStorage.getItem("wt_sync_20261213")) return;
+  if (localStorage.getItem("wt_sync_20261213") === "2") return;
   const TODAY_LOG = {"date":"2026-12-13","day":"Day 1","dayKey":"day1","sets":27,"volume":10625,"note":"","items":[{"name":"덤벨 슈러그","slot":"승모근","pattern":"승모/허리","maxW":60,"vol":2640},{"name":"바벨 벤치프레스","slot":"수평밀기 (가슴)","pattern":"수평밀기","maxW":60,"vol":1800},{"name":"원암 덤벨 로우","slot":"수평당기기 (등)","pattern":"수평당기기","maxW":40,"vol":1560},{"name":"케이블 크로스오버","slot":"수평모음 (가슴)","pattern":"수평모음","maxW":50,"vol":1680},{"name":"랫풀다운 (맥그립)","slot":"수직당기기 (등)","pattern":"수직당기기","maxW":50,"vol":1390},{"name":"사이드 레터럴 레이즈","slot":"측면어깨","pattern":"측면어깨","maxW":10,"vol":530},{"name":"리버스 펙덱 플라이","slot":"후면어깨","pattern":"후면어깨","maxW":25,"vol":1025},{"name":"행잉 레그레이즈","slot":"몸통굴곡 (복근)","pattern":"코어/복근","maxW":0,"vol":0}]};
   const LATEST_STATS = {"티바로우":{"weight":25,"lastReps":[13,12,9,4],"note":"손높이 2개위로, 그립 좁게"},"덤벨 슈러그":{"weight":30,"lastReps":[15,15,14]},"바벨 벤치프레스":{"weight":60,"lastReps":[10,10,6,4]},"케이블 크로스오버":{"weight":25,"lastReps":[12,9,7,7],"note":"25키러로할때 첫세트 11개 해야 RIR2"},"랫풀다운 (와이드)":{"weight":45,"lastReps":[10,9,5]},"덤벨 벤트오버 레이즈":{"weight":8,"lastReps":[13,12,10]},"숄더프레스 머신":{"weight":10,"lastReps":[12,12,12,8]},"행잉 레그레이즈":{"weight":0,"lastReps":[13,13]},"시티드 레그컬":{"weight":45,"lastReps":[15,15,15,15]},"덤벨 컬":{"weight":12,"lastReps":[10,9]},"불가리안 스플릿 스쿼트":{"weight":5,"lastReps":[12,12,12,12]},"레그익스텐션 (원판)":{"weight":40,"lastReps":[13,11,8,10]},"라잉 트라이셉스 익스텐션":{"weight":25,"lastReps":[12,12,11,4]},"랫풀다운 (맥그립)":{"weight":50,"lastReps":[12,10,7]},"원암 덤벨 로우":{"weight":20,"lastReps":[12,11,10,6]},"사이드 레터럴 레이즈":{"weight":5,"lastReps":[15,15,13,10]},"리버스 펙덱 플라이":{"weight":25,"lastReps":[15,15,11]}};
+  const LATEST_MODES = {"덤벨 슈러그":"each","케이블 크로스오버":"each","바벨 OHP":"each","스미스 숄더프레스":"each","덤벨 벤트오버 레이즈":"each","숄더프레스 머신":"each","루마니안 데드리프트":"each","불가리안 스플릿 스쿼트":"each","덤벨 컬":"each","원암 덤벨 로우":"each","사이드 레터럴 레이즈":"each"};
   const LATEST_DAY1 = {"d1_1":{"selected":"덤벨 슈러그","weight":30,"lastReps":[15,15,14]},"d1_2":{"selected":"바벨 벤치프레스","weight":60,"lastReps":[10,10,6,4]},"d1_3":{"selected":"원암 덤벨 로우","weight":20,"lastReps":[12,11,10,6]},"d1_4":{"selected":"케이블 크로스오버","weight":25,"lastReps":[12,9,7,7],"note":"25키러로할때 첫세트 11개 해야 RIR2"},"d1_5":{"selected":"랫풀다운 (맥그립)","weight":50,"lastReps":[12,10,7]},"d1_7":{"selected":"사이드 레터럴 레이즈","weight":5,"lastReps":[15,15,13,10]},"d1_10":{"selected":"리버스 펙덱 플라이","weight":25,"lastReps":[15,15,11]},"d1_11":{"selected":"행잉 레그레이즈","weight":0,"lastReps":[13,13]}};
   const TODAY_SESSION = {"d1_1":[{"weight":30,"reps":15,"done":false},{"weight":30,"reps":15,"done":false},{"weight":30,"reps":14,"done":false}],"d1_2":[{"weight":60,"reps":10,"done":false},{"weight":60,"reps":10,"done":false},{"weight":60,"reps":6,"done":false},{"weight":60,"reps":4,"done":false}],"d1_3":[{"weight":20,"reps":12,"done":false},{"weight":20,"reps":11,"done":false},{"weight":20,"reps":10,"done":false},{"weight":20,"reps":6,"done":false}],"d1_4":[{"weight":25,"reps":12,"done":false},{"weight":25,"reps":9,"done":false},{"weight":25,"reps":7,"done":false},{"weight":25,"reps":7,"done":false}],"d1_5":[{"weight":50,"reps":12,"done":false},{"weight":50,"reps":10,"done":false},{"weight":50,"reps":7,"done":false}],"d1_7":[{"weight":5,"reps":15,"done":false},{"weight":5,"reps":15,"done":false},{"weight":5,"reps":13,"done":false},{"weight":5,"reps":10,"done":false}],"d1_10":[{"weight":25,"reps":15,"done":false},{"weight":25,"reps":15,"done":false},{"weight":25,"reps":11,"done":false}],"d1_11":[{"weight":0,"reps":13,"done":false},{"weight":0,"reps":13,"done":false},{"weight":0,"reps":7,"done":false}]};
   try {
@@ -667,6 +668,13 @@
     if (!stats || typeof stats !== "object" || Array.isArray(stats)) stats = {};
     Object.keys(LATEST_STATS).forEach(name => { stats[name] = LATEST_STATS[name]; });
     localStorage.setItem("wt_variant_stats", JSON.stringify(stats));
+
+    // 2-1) 종목별 무게 표기(양손 합계 / 각) 병합
+    let modes = {};
+    try { modes = JSON.parse(localStorage.getItem("wt_weight_modes") || "{}"); } catch (e) { modes = {}; }
+    if (!modes || typeof modes !== "object" || Array.isArray(modes)) modes = {};
+    Object.keys(LATEST_MODES).forEach(name => { modes[name] = LATEST_MODES[name]; });
+    localStorage.setItem("wt_weight_modes", JSON.stringify(modes));
 
     // 3) Day 1 루틴의 오늘 수행 종목(선택 종목·무게·횟수·메모) 맞추기
     let routine = null;
@@ -691,7 +699,7 @@
     if (!inProgress) {
       localStorage.setItem("wt_session_day1", JSON.stringify(TODAY_SESSION));
     }
-    localStorage.setItem("wt_sync_20261213", "1");
+    localStorage.setItem("wt_sync_20261213", "2");
   } catch (e) {}
 })();
 
