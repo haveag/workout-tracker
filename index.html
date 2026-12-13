@@ -1615,7 +1615,7 @@ function renderWorkout() {
             ${ex.nextWeight !== undefined && ex.nextWeight !== null ? `<button class="nextw-clear" data-nw-clear>해제</button>` : ""}
           </div>
         </div>`}
-        <input class="ex-note-input" data-ex-note type="text" placeholder="📝 ${activeVariant} 특이사항 메모 (의자 높이, 그립 등) — 다음번에도 유지돼요" value="${activeNote.replace(/"/g, "&quot;")}" />
+        <input class="ex-note-input" data-ex-note type="text" enterkeyhint="done" placeholder="📝 ${activeVariant} 특이사항 메모 (의자 높이, 그립 등) — 다음번에도 유지돼요" value="${activeNote.replace(/"/g, "&quot;")}" />
         <div class="ex-actions">
           <div>
             <button class="mini-btn" data-addset="${ex.id}">+ 세트</button>
@@ -1871,6 +1871,12 @@ function renderWorkout() {
       stAll[activeVariant] = stAll[activeVariant] || { weight: rows[0]?.weight ?? ex.weight, lastReps: ex.lastReps || [] };
       stAll[activeVariant].note = val;
       saveVariantStats(stAll);
+    };
+    exNoteInp.onkeydown = (e) => {
+      if (e.key === "Enter" || e.keyCode === 13) {
+        e.preventDefault();
+        exNoteInp.blur();
+      }
     };
 
     listEl.appendChild(card);
