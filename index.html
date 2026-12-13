@@ -698,8 +698,6 @@
     }
   });
 })();
-
-
 const PATTERN_OPTIONS = {
   "수평밀기": ["바벨 벤치프레스", "덤벨 벤치프레스", "체스트 프레스 머신", "인클라인 덤벨프레스", "인클라인 스미스프레스", "디클라인 머신"],
   "수평모음": ["펙덱 플라이", "케이블 크로스오버", "덤벨 플라이", "머신 플라이"],
@@ -852,7 +850,7 @@ const DEFAULT_DAYS = {
     exercises: [
       { id: "d3_1", name: "승모근", pattern: "승모/허리", selected: "덤벨 슈러그", sets: 3, weight: 0, rir: "1", targetReps: "13~15", rest: 60, memo: "", lastReps: [] },
       { id: "d3_2", name: "수평밀기 (가슴)", pattern: "수평밀기", selected: "체스트 프레스 머신", sets: 4, weight: 60, rir: "1", targetReps: "9~12", rest: 120, memo: "", lastReps: [9, 8, 6, 4] },
-      { id: "d3_3", name: "풀업", pattern: "수직당기기", selected: "어시스트 풀업", sets: 3, weight: 30, rir: "2", targetReps: "8~10", rest: 90, memo: "", lastReps: [8, 8, 5] },
+      { id: "d3_3", name: "풀업", pattern: "수직당기기", selected: "어시스트 풀업", sets: 3, weight: -30, rir: "2", targetReps: "8~10", rest: 90, memo: "", lastReps: [8, 8, 5] },
       { id: "d3_4", name: "수평당기기 (등)", pattern: "수평당기기", selected: "체스트 서포티드 로우", sets: 4, weight: 40, rir: "2", targetReps: "10~12", rest: 90, memo: "", lastReps: [10, 9, 5] },
       { id: "d3_5", name: "수평모음 (가슴)", pattern: "수평모음", selected: "케이블 크로스오버", sets: 4, weight: 15, rir: "2", targetReps: "10~12", rest: 75, memo: "", lastReps: [] },
       { id: "d3_6", name: "측면어깨", pattern: "측면어깨", selected: "사이드 레터럴 레이즈", sets: 4, weight: 10, rir: "1", targetReps: "10~12", rest: 45, memo: "각 5kg", lastReps: [10, 10, 10, 10] },
@@ -917,10 +915,32 @@ function setWeightMode(name, mode) {
   obj[name] = mode;
   localStorage.setItem("wt_weight_modes", JSON.stringify(obj));
 }
+const BODY_WEIGHT_REF = 80;
+function isAssistPullup(name) {
+  return name === "어시스트 풀업";
+}
+function effectiveWeight(name, w) {
+  if (isAssistPullup(name)) {
+    return Math.max(0, BODY_WEIGHT_REF + (Number(w) || 0));
+  }
+  return (Number(w) || 0) * weightMultiplier(name);
+}
+function clampExerciseWeight(name, w) {
+  const num = Number(w) || 0;
+  if (isAssistPullup(name)) {
+    return Math.min(0, Math.max(-BODY_WEIGHT_REF, Math.round(num * 10) / 10));
+  }
+  return Math.max(0, Math.round(num * 10) / 10);
+}
 function weightMultiplier(name) {
   return getWeightMode(name) === "each" ? 2 : 1;
 }
 function formatWeightTag(name, w) {
+  if (isAssistPullup(name)) {
+    const val = Number(w) || 0;
+    const eff = Math.max(0, BODY_WEIGHT_REF + val);
+    return `${val}kg (실질 ${eff}kg)`;
+  }
   if (isBodyweight(name) && !w) return "맨몸";
   if (!w) return "-";
   const mode = getWeightMode(name);
@@ -943,8 +963,8 @@ function setSyncFirstSet(val) {
 
 function migrateRoutineIfNeeded() {
   const curVer = localStorage.getItem("wt_routine_version");
-  if (curVer === "21") return;
-  if (curVer !== "8" && curVer !== "9" && curVer !== "10" && curVer !== "11" && curVer !== "12" && curVer !== "13" && curVer !== "14" && curVer !== "15" && curVer !== "16" && curVer !== "17" && curVer !== "18" && curVer !== "19" && curVer !== "20") {
+  if (curVer === "22") return;
+  if (curVer !== "8" && curVer !== "9" && curVer !== "10" && curVer !== "11" && curVer !== "12" && curVer !== "13" && curVer !== "14" && curVer !== "15" && curVer !== "16" && curVer !== "17" && curVer !== "18" && curVer !== "19" && curVer !== "20" && curVer !== "21") {
     Object.keys(DEFAULT_DAYS).forEach(dk => {
       const rawR = localStorage.getItem("wt_routine_" + dk);
       if (!rawR) return;
@@ -1243,7 +1263,35 @@ function migrateRoutineIfNeeded() {
       if (changed) saveRoutine(dk, list);
     });
   } catch (e) {}
-  localStorage.setItem("wt_routine_version", "21");
+  // v22: 어시스트 풀업 음수(-) 보조 표기 전환 (80kg 기준 실질 중량 계산)
+  try {
+    ["day1", "day2", "day3", "day4"].forEach(dk => {
+      const rawR = localStorage.getItem("wt_routine_" + dk);
+      if (!rawR) return;
+      const list = JSON.parse(rawR);
+      let changed = false;
+      list.forEach(ex => {
+        if (isAssistPullup(ex.selected || ex.name)) {
+          if (Number(ex.weight) > 0) { ex.weight = -Math.abs(Number(ex.weight)); changed = true; }
+          if (ex.nextWeight !== undefined && ex.nextWeight !== null && Number(ex.nextWeight) > 0) {
+            ex.nextWeight = -Math.abs(Number(ex.nextWeight));
+            changed = true;
+          }
+        }
+      });
+      if (changed) saveRoutine(dk, list);
+    });
+    const rawStats = localStorage.getItem("wt_variant_stats");
+    if (rawStats) {
+      const st = JSON.parse(rawStats);
+      if (st["어시스트 풀업"] && Number(st["어시스트 풀업"].weight) > 0) {
+        st["어시스트 풀업"].weight = -Math.abs(Number(st["어시스트 풀업"].weight));
+        if (st["어시스트 풀업"].nextWeight > 0) st["어시스트 풀업"].nextWeight = -Math.abs(Number(st["어시스트 풀업"].nextWeight));
+        localStorage.setItem("wt_variant_stats", JSON.stringify(st));
+      }
+    }
+  } catch (e) {}
+  localStorage.setItem("wt_routine_version", "22");
 }
 migrateRoutineIfNeeded();
 
@@ -1445,12 +1493,12 @@ function renderSummary() {
   let totalSets = 0, doneSets = 0, totalVol = 0;
   routine.forEach(ex => {
     const rows = session[ex.id] || [];
-    const mult = weightMultiplier(ex.selected || ex.name);
+    const exName = ex.selected || ex.name;
     totalSets += rows.length;
     rows.forEach(r => {
       if (r.done) {
         doneSets++;
-        totalVol += (Number(r.weight) || 0) * mult * (Number(r.reps) || 0);
+        totalVol += effectiveWeight(exName, r.weight) * (Number(r.reps) || 0);
       }
     });
   });
@@ -1752,24 +1800,24 @@ function renderWorkout() {
       };
       if (wInput) {
         rEl.querySelector('[data-act="w-"]').onclick = () => {
-          row.weight = Math.max(0, (Number(row.weight) || 0) - 2.5);
+          row.weight = clampExerciseWeight(activeVariant, (Number(row.weight) || 0) - 2.5);
           applySyncIfFirst();
           saveTodaySession(activeDay, session); renderWorkout();
         };
         rEl.querySelector('[data-act="w+"]').onclick = () => {
-          row.weight = (Number(row.weight) || 0) + 2.5;
+          row.weight = clampExerciseWeight(activeVariant, (Number(row.weight) || 0) + 2.5);
           applySyncIfFirst();
           saveTodaySession(activeDay, session); renderWorkout();
         };
         wInput.oninput = () => {
-          row.weight = Math.max(0, Number(wInput.value) || 0);
+          row.weight = clampExerciseWeight(activeVariant, Number(wInput.value) || 0);
           applySyncIfFirst();
           saveTodaySession(activeDay, session);
           renderSummary();
         };
         wInput.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); wInput.blur(); } };
         wInput.onchange = () => {
-          row.weight = Math.max(0, Number(wInput.value) || 0);
+          row.weight = clampExerciseWeight(activeVariant, Number(wInput.value) || 0);
           applySyncIfFirst();
           saveTodaySession(activeDay, session);
           renderWorkout();
@@ -1827,13 +1875,13 @@ function renderWorkout() {
         renderWorkout();
       };
       card.querySelector('[data-nw="-"]').onclick = () => {
-        ex.nextWeight = Math.max(0, Math.round((nwBase() - 2.5) * 10) / 10);
+        ex.nextWeight = clampExerciseWeight(activeVariant, nwBase() - 2.5);
         syncNwToStats(ex.nextWeight);
         saveRoutine(activeDay, routine);
         renderWorkout();
       };
       card.querySelector('[data-nw="+"]').onclick = () => {
-        ex.nextWeight = Math.round((nwBase() + 2.5) * 10) / 10;
+        ex.nextWeight = clampExerciseWeight(activeVariant, nwBase() + 2.5);
         syncNwToStats(ex.nextWeight);
         saveRoutine(activeDay, routine);
         renderWorkout();
@@ -1846,7 +1894,7 @@ function renderWorkout() {
           delete ex.nextWeight;
           syncNwToStats(null);
         } else {
-          ex.nextWeight = Math.max(0, Number(v) || 0);
+          ex.nextWeight = clampExerciseWeight(activeVariant, Number(v) || 0);
           syncNwToStats(ex.nextWeight);
         }
         saveRoutine(activeDay, routine);
@@ -1989,9 +2037,8 @@ document.getElementById("finishBtn").onclick = () => {
     const rows = (session[ex.id] || []).filter(r => r.done);
     if (rows.length > 0) {
       const variantName = ex.selected || ex.name;
-      const mult = weightMultiplier(variantName);
       totalSets += rows.length;
-      const vol = rows.reduce((a, r) => a + (Number(r.weight) || 0) * mult * (Number(r.reps) || 0), 0);
+      const vol = rows.reduce((a, r) => a + effectiveWeight(variantName, r.weight) * (Number(r.reps) || 0), 0);
       totalVol += vol;
       const repsList = rows.map(r => Number(r.reps) || 0);
       const nextW = (ex.nextWeight !== undefined && ex.nextWeight !== null) ? Number(ex.nextWeight) : rows[0].weight;
@@ -2002,7 +2049,7 @@ document.getElementById("finishBtn").onclick = () => {
       const nextStat = { ...(varStats[variantName] || {}), weight: nextW, lastReps: repsList };
       delete nextStat.nextWeight;
       varStats[variantName] = nextStat;
-      exSnapshot.push({ name: variantName, slot: ex.name, pattern: ex.pattern, maxW: Math.max(...rows.map(r => (Number(r.weight) || 0) * mult)), vol });
+      exSnapshot.push({ name: variantName, slot: ex.name, pattern: ex.pattern, maxW: Math.max(...rows.map(r => effectiveWeight(variantName, r.weight))), vol });
     }
   });
   if (totalSets === 0) return;
