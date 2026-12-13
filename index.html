@@ -291,7 +291,20 @@
     border-radius: 9px; background: var(--bg-elev); border: 1px solid var(--border);
   }
   .set-row.done { background: var(--green-soft); border-color: rgba(34, 197, 94, 0.35); }
-  .set-num { font-family: var(--mono); font-size: 11.5px; font-weight: 700; color: var(--text-muted); text-align: center; }
+  .set-num {
+    font-family: var(--mono); font-size: 11.5px; font-weight: 700; color: var(--text-muted);
+    text-align: center; cursor: pointer; user-select: none;
+    border-radius: 6px; padding: 4px 0; background: var(--bg-soft);
+  }
+  .set-num.is-warmup { color: var(--amber); background: rgba(245, 158, 11, 0.14); }
+  .set-num.is-drop { color: #a78bfa; background: rgba(167, 139, 250, 0.16); }
+  .set-prev-hint {
+    grid-column: 2 / -1; font-size: 10px; color: var(--text-dim);
+    font-family: var(--mono); line-height: 1.2; padding-left: 2px;
+  }
+  .part-bar-row { display: grid; grid-template-columns: 74px 1fr 44px; align-items: center; gap: 8px; font-size: 11.5px; }
+  .part-bar-track { height: 7px; border-radius: 999px; background: var(--bg-soft); overflow: hidden; }
+  .part-bar-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.25s; }
   .stepper {
     display: flex; align-items: center; justify-content: space-between;
     background: var(--bg-soft); border-radius: 7px; padding: 2px;
@@ -457,6 +470,7 @@
       <div class="week-pill" id="weekProgress">이번 주 0/4일</div>
     </div>
     <div class="mini-summary">
+      <span id="sumElapsedWrap" style="display:none;">⏱️ <strong id="sumElapsed">0분</strong></span>
       <span>세트 <strong id="sumSets">0/0</strong></span>
       <span>볼륨 <strong id="sumVol">0kg</strong></span>
     </div>
@@ -494,6 +508,10 @@
           <span id="calCount" style="color:var(--green);font-family:var(--mono);">0일</span>
         </div>
         <div class="cal-grid" id="calGrid"></div>
+      </div>
+      <div class="panel">
+        <h3>💪 이번 주 부위별 완료 세트</h3>
+        <div id="weeklyPartSets" style="display:flex;flex-direction:column;gap:7px;margin-top:8px;"></div>
       </div>
       <div class="panel">
         <h3>📈 종목별 볼륨 추이</h3>
@@ -596,7 +614,6 @@
 </div>
 
 <script>
-
 // Seed current Pickle mini-app records once if Chrome localStorage is empty
 (function() {
   if (!localStorage.getItem("wt_routine_version")) {
@@ -701,6 +718,7 @@
     }
   });
 })();
+
 const PATTERN_OPTIONS = {
   "수평밀기": ["바벨 벤치프레스", "덤벨 벤치프레스", "체스트 프레스 머신", "인클라인 덤벨프레스", "인클라인 스미스프레스", "디클라인 머신"],
   "수평모음": ["펙덱 플라이", "케이블 크로스오버", "덤벨 플라이", "머신 플라이"],
@@ -1342,9 +1360,29 @@ function ensureCurrentWeekReset() {
   if (savedWeek && savedWeek !== curWeek) {
     ["day1", "day2", "day3", "day4"].forEach(dk => {
       localStorage.removeItem("wt_session_" + dk);
+      localStorage.removeItem("wt_start_" + dk);
     });
   }
   localStorage.setItem("wt_session_week", curWeek);
+}
+function getWorkoutStartTs(dayKey) {
+  try {
+    const raw = localStorage.getItem("wt_start_" + dayKey);
+    if (!raw) return null;
+    const obj = JSON.parse(raw);
+    if (obj && obj.week === getWeekKey() && obj.ts) return obj.ts;
+  } catch (e) {}
+  return null;
+}
+function markWorkoutStarted(dayKey) {
+  if (!getWorkoutStartTs(dayKey)) {
+    localStorage.setItem("wt_start_" + dayKey, JSON.stringify({ week: getWeekKey(), ts: Date.now() }));
+  }
+}
+function parseTargetMaxReps(targetReps) {
+  const nums = String(targetReps || "").match(/\d+/g);
+  if (!nums || !nums.length) return 0;
+  return Number(nums[nums.length - 1]) || 0;
 }
 ensureCurrentWeekReset();
 
@@ -1528,6 +1566,15 @@ function renderSummary() {
   });
   document.getElementById("sumSets").textContent = `${doneSets}/${totalSets}`;
   document.getElementById("sumVol").textContent = `${totalVol.toLocaleString()}kg`;
+  const startTs = getWorkoutStartTs(activeDay);
+  const elWrap = document.getElementById("sumElapsedWrap");
+  if (startTs && elWrap) {
+    const mins = Math.max(1, Math.round((Date.now() - startTs) / 60000));
+    document.getElementById("sumElapsed").textContent = `${mins}분`;
+    elWrap.style.display = "inline";
+  } else if (elWrap) {
+    elWrap.style.display = "none";
+  }
 
   const hist = getHistory();
   const now = new Date();
@@ -1601,6 +1648,25 @@ function renderDayNoteUI() {
   };
 }
 
+function getBestRecordForVariant(name) {
+  const hist = getHistory();
+  let bestW = -Infinity, bestVol = 0, bestDate = "";
+  hist.forEach(h => {
+    (h.items || []).forEach(it => {
+      if (it.name === name) {
+        const w = Number(it.maxW) || 0;
+        const v = Number(it.vol) || 0;
+        if (w > bestW || (w === bestW && v > bestVol)) {
+          bestW = w;
+          bestVol = v;
+          bestDate = h.date || "";
+        }
+      }
+    });
+  });
+  return bestW > -Infinity ? { maxW: bestW, vol: bestVol, date: bestDate } : null;
+}
+
 function renderWorkout() {
   renderDayPills();
   renderDayNoteUI();
@@ -1625,6 +1691,13 @@ function renderWorkout() {
         : (vStat && vStat.weight !== undefined)
           ? vStat.weight
           : (ex.weight ?? 0);
+    const bestRec = getBestRecordForVariant(activeVariant);
+    const bestLineHtml = bestRec && (bestRec.maxW > 0 || bestRec.vol > 0)
+      ? `<div class="ex-meta-bar" style="margin-top:-4px;background:transparent;padding:2px 4px 6px;font-size:11px;">
+          <span>🏆 역대 최고: <code>${bestRec.maxW}kg</code>${bestRec.vol ? ` · 볼륨 <code>${bestRec.vol.toLocaleString()}kg</code>` : ""}</span>
+          <span>${bestRec.date ? bestRec.date.slice(5) : ""}</span>
+        </div>`
+      : "";
     const activeNote = (vStat && vStat.note !== undefined) ? vStat.note : "";
 
     const card = document.createElement("div");
@@ -1638,6 +1711,12 @@ function renderWorkout() {
     const isBW = isBodyweight(activeVariant) && !dispWeight && !(ex.nextWeight > 0);
     const wMode = getWeightMode(activeVariant);
     const unitLabel = wMode === "each" ? "kg(각)" : "kg(총)";
+    const prevWeightVal = (vStat && vStat.weight !== undefined) ? vStat.weight : ex.weight;
+    const workRows = rows.filter(r => r.type !== "warmup" && r.type !== "drop");
+    const maxTarget = parseTargetMaxReps(ex.targetReps);
+    const hitMaxReps = !isBW && workRows.length >= 2 && workRows.every(r => r.done) && maxTarget > 0 && workRows.every(r => (Number(r.reps) || 0) >= maxTarget);
+    const noRepDrop = !isBW && workRows.length >= 2 && workRows.every(r => r.done) && workRows.every((r, idx) => idx === 0 || (Number(r.reps) || 0) >= (Number(workRows[idx - 1].reps) || 0));
+    const showUpgrade = (hitMaxReps || noRepDrop) && (ex.nextWeight === undefined || ex.nextWeight === null);
 
     card.innerHTML = `
       <div class="ex-summary-row">
@@ -1654,6 +1733,7 @@ function renderWorkout() {
           </div>
         </div>
         <div class="ex-right">
+          ${hitMaxReps && (ex.nextWeight === undefined || ex.nextWeight === null) ? `<span class="badge" style="background:rgba(34,197,94,0.18);color:var(--green);font-size:10px;">⬆️ +2.5kg</span>` : ""}
           <span>${wTag}${ex.nextWeight !== undefined && ex.nextWeight !== null ? ` → ${ex.nextWeight}kg` : ""}</span>
           <span class="ex-done-pill">${doneCount}/${rows.length}</span>
           <span class="chev">▾</span>
@@ -1677,6 +1757,7 @@ function renderWorkout() {
           <span>목표 ${ex.sets}세트 · RIR ${ex.rir} · <strong>추천 ${ex.targetReps}회</strong> · 휴식 ${fmtSec(ex.rest || 60)}</span>
           <span>직전: <code>${lastStr}</code></span>
         </div>
+        ${bestLineHtml}
         ${ex.memo ? `<div class="ex-memo">📝 ${ex.memo}</div>` : ""}
         ${isBW ? "" : `
         <div class="wmode-bar">
@@ -1691,9 +1772,9 @@ function renderWorkout() {
           <button class="wmode-btn ${isSyncFirstSet() ? "active" : ""}" data-sync-toggle>${isSyncFirstSet() ? "ON" : "OFF"}</button>
         </div>`}
         <div class="sets-wrap"></div>
-        ${(!isBW && rows.length >= 2 && rows.every(r => r.done) && rows.every((r, idx) => idx === 0 || (Number(r.reps) || 0) >= (Number(rows[idx - 1].reps) || 0)) && (ex.nextWeight === undefined || ex.nextWeight === null)) ? `
+        ${showUpgrade ? `
         <div class="upgrade-notice">
-          <div class="upgrade-notice-msg">🔥 전 세트 횟수 감소 없음! 다음엔 무게를 올려볼까요?</div>
+          <div class="upgrade-notice-msg">${hitMaxReps ? `⬆️ 목표 ${maxTarget}회 달성! +2.5kg 증량 추천` : `🔥 전 세트 횟수 감소 없음! 다음엔 무게를 올려볼까요?`}</div>
           <div class="upgrade-notice-btns">
             <button class="up-btn" data-up-keep>유지</button>
             <button class="up-btn primary" data-up-inc>+2.5kg 올리기</button>
@@ -1800,12 +1881,19 @@ function renderWorkout() {
 
     // Sets
     const setsWrap = card.querySelector(".sets-wrap");
+    let workIdx = 0;
     rows.forEach((row, idx) => {
+      const rType = row.type || "normal";
+      const setLabel = rType === "warmup" ? "W" : (rType === "drop" ? "D" : String(++workIdx));
+      const prevRep = rType === "normal" ? lastRepsArr[workIdx - 1] : undefined;
+      const prevHintHtml = prevRep !== undefined
+        ? `<div class="set-prev-hint">이전: ${!isBW && prevWeightVal ? `${prevWeightVal}kg × ` : ""}${prevRep}회</div>`
+        : "";
       const rEl = document.createElement("div");
       rEl.className = "set-row" + (row.done ? " done" : "");
       if (isBW) rEl.style.gridTemplateColumns = "26px 1fr 36px";
       rEl.innerHTML = `
-        <div class="set-num">${idx + 1}</div>
+        <div class="set-num ${rType === "warmup" ? "is-warmup" : (rType === "drop" ? "is-drop" : "")}" title="탭해서 일반/워밍업(W)/드롭(D) 전환">${setLabel}</div>
         ${isBW ? "" : `
         <div class="stepper">
           <button class="step-btn" data-act="w-">-</button>
@@ -1820,7 +1908,14 @@ function renderWorkout() {
           <button class="step-btn" data-act="r+">+</button>
         </div>
         <button class="check-btn">${row.done ? "✓" : ""}</button>
+        ${prevHintHtml}
       `;
+      rEl.querySelector(".set-num").onclick = () => {
+        const order = ["normal", "warmup", "drop"];
+        row.type = order[(order.indexOf(rType) + 1) % order.length];
+        saveTodaySession(activeDay, session);
+        renderWorkout();
+      };
       const inputs = rEl.querySelectorAll(".step-input");
       const wInput = isBW ? null : inputs[0];
       const rInput = isBW ? inputs[0] : inputs[1];
@@ -1865,6 +1960,7 @@ function renderWorkout() {
       rInput.onchange = () => { row.reps = Math.max(0, Number(rInput.value) || 0); saveTodaySession(activeDay, session); renderSummary(); };
       rEl.querySelector(".check-btn").onclick = () => {
         row.done = !row.done;
+        if (row.done) markWorkoutStarted(activeDay);
         saveTodaySession(activeDay, session);
         if (row.done) startTimer(ex.rest || 60, `${activeVariant} 휴식`);
         renderWorkout();
@@ -2071,8 +2167,10 @@ document.getElementById("finishBtn").onclick = () => {
       totalSets += rows.length;
       const vol = rows.reduce((a, r) => a + effectiveWeight(variantName, r.weight) * (Number(r.reps) || 0), 0);
       totalVol += vol;
-      const repsList = rows.map(r => Number(r.reps) || 0);
-      const nextW = (ex.nextWeight !== undefined && ex.nextWeight !== null) ? Number(ex.nextWeight) : rows[0].weight;
+      const workOnly = rows.filter(r => r.type !== "warmup" && r.type !== "drop");
+      const statRows = workOnly.length ? workOnly : rows;
+      const repsList = statRows.map(r => Number(r.reps) || 0);
+      const nextW = (ex.nextWeight !== undefined && ex.nextWeight !== null) ? Number(ex.nextWeight) : statRows[0].weight;
       ex.lastReps = repsList;
       ex.weight = nextW;
       ex.lastCompletedVariant = variantName;
@@ -2080,7 +2178,11 @@ document.getElementById("finishBtn").onclick = () => {
       const nextStat = { ...(varStats[variantName] || {}), weight: nextW, lastReps: repsList };
       delete nextStat.nextWeight;
       varStats[variantName] = nextStat;
-      exSnapshot.push({ name: variantName, slot: ex.name, pattern: ex.pattern, maxW: Math.max(...rows.map(r => effectiveWeight(variantName, r.weight))), vol });
+      exSnapshot.push({
+        name: variantName, slot: ex.name, pattern: ex.pattern,
+        sets: rows.length, workSets: workOnly.length,
+        maxW: Math.max(...rows.map(r => effectiveWeight(variantName, r.weight))), vol
+      });
     }
   });
   if (totalSets === 0) return;
@@ -2094,6 +2196,10 @@ document.getElementById("finishBtn").onclick = () => {
   localStorage.removeItem("wt_day_draft_note_" + activeDay);
   document.getElementById("dayNoteInput").value = "";
 
+  const startTs = getWorkoutStartTs(activeDay);
+  const durationMin = startTs ? Math.max(1, Math.round((Date.now() - startTs) / 60000)) : null;
+  localStorage.removeItem("wt_start_" + activeDay);
+
   const hist = getHistory();
   hist.unshift({
     date: todayStr(),
@@ -2101,6 +2207,7 @@ document.getElementById("finishBtn").onclick = () => {
     dayKey: activeDay,
     sets: totalSets,
     volume: totalVol,
+    durationMin,
     note: noteText,
     items: exSnapshot
   });
@@ -2134,6 +2241,7 @@ resetDayBtn.onclick = () => {
   resetDayBtn.dataset.confirm = "";
   resetDayBtn.textContent = "🔄 체크 비우기";
   localStorage.removeItem("wt_session_" + activeDay);
+  localStorage.removeItem("wt_start_" + activeDay);
   renderWorkout();
 };
 
@@ -2291,6 +2399,32 @@ function renderGrowth() {
     cal.innerHTML += `<div class="cal-cell ${d === now.getDate() ? "today" : ""} ${w ? "worked" : ""}" ${w ? `data-day="${w}"` : ""}>${d}</div>`;
   }
 
+  // Weekly part sets
+  const curWeek = getWeekKey();
+  const partSets = { "가슴": 0, "등": 0, "어깨": 0, "하체": 0, "팔": 0, "승모·허리·복근": 0 };
+  hist.filter(h => h.date && getWeekKey(new Date(h.date + "T00:00:00")) === curWeek).forEach(h => {
+    const rList = h.dayKey ? getRoutine(h.dayKey) : [];
+    (h.items || []).forEach(it => {
+      const g = partGroupOf(it.pattern || "");
+      let sCount = it.workSets ?? it.sets;
+      if (sCount === undefined) {
+        const matched = rList.find(rx => (rx.selected || rx.name) === it.name || rx.name === it.slot);
+        sCount = matched ? matched.sets : 3;
+      }
+      partSets[g] = (partSets[g] || 0) + (Number(sCount) || 0);
+    });
+  });
+  const wpEl = document.getElementById("weeklyPartSets");
+  if (wpEl) {
+    const maxS = Math.max(12, ...Object.values(partSets));
+    wpEl.innerHTML = Object.entries(partSets).map(([part, cnt]) => `
+      <div class="part-bar-row">
+        <span style="color:var(--text-muted);font-weight:600;">${part}</span>
+        <div class="part-bar-track"><div class="part-bar-fill" style="width:${Math.min(100, Math.round((cnt / maxS) * 100))}%"></div></div>
+        <span style="text-align:right;font-family:var(--mono);font-weight:700;color:${cnt > 0 ? "var(--text)" : "var(--text-dim)"};">${cnt}세트</span>
+      </div>`).join("");
+  }
+
   // 2-step part -> exercise selector
   const partMap = {
     "가슴": new Set(),
@@ -2336,7 +2470,7 @@ function renderGrowth() {
       <div class="log-item" style="flex-direction:column;align-items:stretch;gap:4px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div><strong>${h.date}</strong> · ${h.day}</div>
-          <div style="font-family:var(--mono);color:var(--green);font-weight:700;">${h.sets}세트 · ${h.volume.toLocaleString()}kg</div>
+          <div style="font-family:var(--mono);color:var(--green);font-weight:700;">${h.sets}세트 · ${h.volume.toLocaleString()}kg${h.durationMin ? ` · ⏱️ ${h.durationMin}분` : ""}</div>
         </div>
         ${h.note ? `<div style="font-size:11.5px;color:var(--amber);">📝 ${h.note.replace(/</g, "&lt;")}</div>` : ""}
       </div>`).join("");
@@ -2388,12 +2522,12 @@ document.querySelector(`.main-tab[data-tab="${activeTab}"]`).click();
 renderWorkout();
 renderTimer();
 </script>
+</script>
 <script>
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   });
 }
-</script>
 </body>
 </html>
