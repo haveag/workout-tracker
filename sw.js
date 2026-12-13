@@ -1,5 +1,5 @@
 /* 운동 기록 service worker — install/activate/fetch, offline-capable */
-const CACHE_NAME = "workout-tracker-v8";
+const CACHE_NAME = "workout-tracker-v9";
 const PRECACHE = [
   "./",
   "./index.html",

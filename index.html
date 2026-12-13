@@ -473,7 +473,10 @@
     <div id="prevDayNoteBox"></div>
     <div class="exercise-list" id="exerciseList"></div>
     <div class="finish-bar">
-      <button class="mini-btn" id="addExBtn" style="width:100%;padding:9px;">+ 이 Day에 종목 추가</button>
+      <div style="display:flex;gap:6px;">
+        <button class="mini-btn" id="addExBtn" style="flex:1;padding:9px;">+ 이 Day에 종목 추가</button>
+        <button class="mini-btn" id="resetDayChecksBtn" style="padding:9px 11px;">🔄 체크 비우기</button>
+      </div>
       <textarea class="note-box" id="dayNoteInput" rows="2" placeholder="📝 오늘 특이사항 메모 (예: 티바로우 빈바 무거움, 다음엔 슈러그 30kg) — 다음번 이 Day 열 때 맨 위에 떠요"></textarea>
       <button class="primary-btn" id="finishBtn">✅ 오늘 운동 완료 &amp; 기록 저장</button>
     </div>
@@ -1325,7 +1328,28 @@ function getVariantStats() {
 function saveVariantStats(obj) {
   localStorage.setItem("wt_variant_stats", JSON.stringify(obj));
 }
+function getWeekKey(dateObj = new Date()) {
+  const d = new Date(dateObj);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+function ensureCurrentWeekReset() {
+  const curWeek = getWeekKey();
+  const savedWeek = localStorage.getItem("wt_session_week");
+  if (savedWeek && savedWeek !== curWeek) {
+    ["day1", "day2", "day3", "day4"].forEach(dk => {
+      localStorage.removeItem("wt_session_" + dk);
+    });
+  }
+  localStorage.setItem("wt_session_week", curWeek);
+}
+ensureCurrentWeekReset();
+
 function getTodaySession(dayKey, routine) {
+  ensureCurrentWeekReset();
   try {
     const raw = localStorage.getItem("wt_session_" + dayKey);
     if (raw) return JSON.parse(raw);
@@ -1517,11 +1541,18 @@ function renderSummary() {
 function renderDayPills() {
   const wrap = document.getElementById("dayPills");
   wrap.innerHTML = "";
+  const curWeek = getWeekKey();
+  const doneDays = new Set(
+    getHistory()
+      .filter(h => h.date && getWeekKey(new Date(h.date + "T00:00:00")) === curWeek)
+      .map(h => h.dayKey)
+  );
   Object.keys(DEFAULT_DAYS).forEach(k => {
     const d = DEFAULT_DAYS[k];
     const btn = document.createElement("button");
     btn.className = "day-pill" + (activeDay === k ? " active" : "");
-    btn.innerHTML = `<strong>${d.label}</strong><span>${d.sub}</span>`;
+    const checkMark = doneDays.has(k) ? ` <span style="color:var(--green);">✓</span>` : "";
+    btn.innerHTML = `<strong>${d.label}${checkMark}</strong><span>${d.sub}</span>`;
     btn.onclick = () => {
       activeDay = k;
       sessionStorage.setItem("wt_active_day", k);
@@ -2074,21 +2105,35 @@ document.getElementById("finishBtn").onclick = () => {
     items: exSnapshot
   });
   saveHistory(hist);
-
-  routine.forEach(ex => {
-    if (session[ex.id]) {
-      session[ex.id] = session[ex.id].map(r => ({ ...r, weight: ex.weight, done: false }));
-    }
-  });
-  saveTodaySession(activeDay, session);
+  localStorage.setItem("wt_session_week", getWeekKey());
 
   const btn = document.getElementById("finishBtn");
-  btn.textContent = "🎉 저장 완료! 출석과 세부 종목 기록에 반영했어요";
+  btn.textContent = "🎉 저장 완료! 이번 주 체크는 유지돼요";
   btn.classList.add("saved");
   setTimeout(() => {
     btn.textContent = "✅ 오늘 운동 완료 & 기록 저장";
     btn.classList.remove("saved");
   }, 2200);
+  renderWorkout();
+};
+
+const resetDayBtn = document.getElementById("resetDayChecksBtn");
+let resetConfirmTimer = null;
+resetDayBtn.onclick = () => {
+  if (resetDayBtn.dataset.confirm !== "1") {
+    resetDayBtn.dataset.confirm = "1";
+    resetDayBtn.textContent = "한 번 더 누르면 비움";
+    clearTimeout(resetConfirmTimer);
+    resetConfirmTimer = setTimeout(() => {
+      resetDayBtn.dataset.confirm = "";
+      resetDayBtn.textContent = "🔄 체크 비우기";
+    }, 2500);
+    return;
+  }
+  clearTimeout(resetConfirmTimer);
+  resetDayBtn.dataset.confirm = "";
+  resetDayBtn.textContent = "🔄 체크 비우기";
+  localStorage.removeItem("wt_session_" + activeDay);
   renderWorkout();
 };
 
