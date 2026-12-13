@@ -403,11 +403,28 @@
     background: rgba(22, 25, 34, 0.95); backdrop-filter: blur(12px);
     border-top: 1px solid var(--border);
     display: flex; align-items: center; justify-content: space-between; gap: 8px; z-index: 50;
+    transition: background 0.2s, border-color 0.2s;
   }
   @media (prefers-color-scheme: light) { .timer-dock { background: rgba(255, 255, 255, 0.96); } }
+  @keyframes timerShake {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-3px) scale(1.04); }
+    40% { transform: translateX(3px) scale(1.04); }
+    60% { transform: translateX(-2px) scale(1.02); }
+    80% { transform: translateX(2px) scale(1.02); }
+  }
+  .timer-dock.urgent {
+    background: rgba(127, 29, 29, 0.92);
+    border-top: 2px solid #ef4444;
+    animation: timerShake 0.55s ease-in-out infinite;
+  }
+  @media (prefers-color-scheme: light) {
+    .timer-dock.urgent { background: rgba(254, 226, 226, 0.97); }
+  }
   .timer-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
   .timer-clock { font-family: var(--mono); font-size: 20px; font-weight: 800; color: var(--accent); min-width: 62px; }
   .timer-clock.running { color: var(--green); }
+  .timer-clock.urgent { color: #ef4444; font-size: 22px; }
   .timer-clock.done { color: var(--amber); }
   .timer-label { font-size: 11px; color: var(--text-muted); min-width: 0; }
   .timer-label strong { display: block; color: var(--text); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 140px; }
@@ -512,6 +529,7 @@
       <div class="panel">
         <h3>💪 이번 주 부위별 완료 세트</h3>
         <div id="weeklyPartSets" style="display:flex;flex-direction:column;gap:7px;margin-top:8px;"></div>
+        <div id="weeklyPartAlert" style="display:none;margin-top:8px;padding:7px 9px;border-radius:8px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.35);font-size:11.5px;color:var(--amber);line-height:1.4;"></div>
       </div>
       <div class="panel">
         <h3>📈 종목별 볼륨 추이</h3>
@@ -614,6 +632,7 @@
 </div>
 
 <script>
+
 // Seed current Pickle mini-app records once if Chrome localStorage is empty
 (function() {
   if (!localStorage.getItem("wt_routine_version")) {
@@ -1451,25 +1470,46 @@ function saveTimerState() {
 }
 function beep() {
   try {
-    if (navigator.vibrate) navigator.vibrate([220, 100, 220, 100, 300]);
+    if (navigator.vibrate) navigator.vibrate([300, 120, 300, 120, 450]);
   } catch (e) {}
   try {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return;
     const ctx = new Ctx(), osc = ctx.createOscillator(), gain = ctx.createGain();
     osc.type = "sine"; osc.frequency.value = 880;
-    gain.gain.setValueAtTime(0.12, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+    gain.gain.setValueAtTime(0.14, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
     osc.connect(gain); gain.connect(ctx.destination);
-    osc.start(); osc.stop(ctx.currentTime + 0.35);
+    osc.start(); osc.stop(ctx.currentTime + 0.45);
+  } catch (e) {}
+}
+function notifyRestDone(label) {
+  try {
+    if ("Notification" in window && Notification.permission === "granted") {
+      const title = "💪 휴식 끝! 다음 세트 들어가세요";
+      const opts = { body: label || "휴식 시간이 끝났어요", tag: "wt-rest-done", renotify: true, vibrate: [300, 120, 300] };
+      if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+        navigator.serviceWorker.ready.then(reg => {
+          if (reg && reg.showNotification) reg.showNotification(title, opts);
+          else new Notification(title, opts);
+        }).catch(() => { try { new Notification(title, opts); } catch (e) {} });
+      } else {
+        new Notification(title, opts);
+      }
+    }
   } catch (e) {}
 }
 function renderTimer() {
+  const dock = document.querySelector(".timer-dock");
   const clock = document.getElementById("timerClock");
+  const isUrgent = timerRunning && timerLeft > 0 && timerLeft <= 10;
   clock.textContent = fmtSec(Math.max(0, timerLeft));
-  clock.className = "timer-clock" + (timerRunning ? " running" : (timerLeft === 0 ? " done" : ""));
+  clock.className = "timer-clock" + (isUrgent ? " urgent" : (timerRunning ? " running" : (timerLeft === 0 ? " done" : "")));
+  if (dock) dock.className = "timer-dock" + (isUrgent ? " urgent" : "");
   document.getElementById("timerTitle").textContent = timerLabel;
-  document.getElementById("timerSub").textContent = timerLeft === 0 ? "휴식 끝! 다음 세트 💪" : (timerRunning ? "카운트다운 중..." : "세트 체크 시 자동 시작");
+  document.getElementById("timerSub").textContent = timerLeft === 0
+    ? "휴식 끝! 다음 세트 💪"
+    : (isUrgent ? "🔥 10초 미만! 준비하세요!" : (timerRunning ? "카운트다운 중..." : "세트 체크 시 자동 시작"));
   document.getElementById("tToggle").textContent = timerRunning ? "일시정지" : "시작";
 }
 function tickTimer(playBeep) {
@@ -1481,20 +1521,31 @@ function tickTimer(playBeep) {
     timerInterval = null;
     timerRunning = false;
     saveTimerState();
-    if (playBeep) beep();
+    if (playBeep) {
+      beep();
+      notifyRestDone(timerLabel);
+    }
   }
   renderTimer();
 }
 function startTimer(sec, label) {
+  try {
+    if ("Notification" in window && Notification.permission === "default") {
+      Notification.requestPermission().catch(() => {});
+    }
+  } catch (e) {}
   if (sec !== null && sec !== undefined) { timerDefault = sec; timerLeft = sec; }
   if (label) timerLabel = label;
   if (timerInterval) clearInterval(timerInterval);
   timerEndAt = Date.now() + timerLeft * 1000;
   timerRunning = true;
   saveTimerState();
-  timerInterval = setInterval(() => tickTimer(true), 500);
+  timerInterval = setInterval(() => tickTimer(true), 400);
   renderTimer();
 }
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && timerRunning) tickTimer(true);
+});
 function restoreTimer() {
   try {
     const raw = localStorage.getItem("wt_timer_state");
@@ -2424,6 +2475,17 @@ function renderGrowth() {
         <span style="text-align:right;font-family:var(--mono);font-weight:700;color:${cnt > 0 ? "var(--text)" : "var(--text-dim)"};">${cnt}세트</span>
       </div>`).join("");
   }
+  const wpAlert = document.getElementById("weeklyPartAlert");
+  if (wpAlert) {
+    const mainParts = ["가슴", "등", "어깨", "하체", "팔"];
+    const lowParts = mainParts.filter(p => (partSets[p] || 0) < 6);
+    if (lowParts.length > 0 && lowParts.length < mainParts.length) {
+      wpAlert.style.display = "block";
+      wpAlert.textContent = `⚠️ 이번 주 부족 부위 (목표 6세트 미만): ${lowParts.map(p => `${p} ${partSets[p] || 0}세트`).join(", ")}`;
+    } else {
+      wpAlert.style.display = "none";
+    }
+  }
 
   // 2-step part -> exercise selector
   const partMap = {
@@ -2522,12 +2584,12 @@ document.querySelector(`.main-tab[data-tab="${activeTab}"]`).click();
 renderWorkout();
 renderTimer();
 </script>
-</script>
 <script>
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   });
 }
+</script>
 </body>
 </html>
