@@ -399,7 +399,7 @@
   /* Floating Rest Timer */
   .timer-dock {
     position: fixed; left: 0; right: 0; bottom: 0;
-    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    padding: 11px 12px calc(11px + env(safe-area-inset-bottom));
     background: rgba(22, 25, 34, 0.95); backdrop-filter: blur(12px);
     border-top: 1px solid var(--border);
     display: flex; align-items: center; justify-content: space-between; gap: 8px; z-index: 50;
@@ -421,18 +421,18 @@
   @media (prefers-color-scheme: light) {
     .timer-dock.urgent { background: rgba(254, 226, 226, 0.97); }
   }
-  .timer-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
-  .timer-clock { font-family: var(--mono); font-size: 20px; font-weight: 800; color: var(--accent); min-width: 62px; }
+  .timer-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .timer-clock { font-family: var(--mono); font-size: 26px; font-weight: 800; color: var(--accent); min-width: 76px; line-height: 1.1; }
   .timer-clock.running { color: var(--green); }
-  .timer-clock.urgent { color: #ef4444; font-size: 22px; }
+  .timer-clock.urgent { color: #ef4444; font-size: 28px; }
   .timer-clock.done { color: var(--amber); }
-  .timer-label { font-size: 11px; color: var(--text-muted); min-width: 0; }
-  .timer-label strong { display: block; color: var(--text); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 140px; }
+  .timer-label { font-size: 11.5px; color: var(--text-muted); min-width: 0; }
+  .timer-label strong { display: block; color: var(--text); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 135px; }
   .timer-btns { display: flex; gap: 4px; flex-shrink: 0; }
   .t-btn {
     border: 1px solid var(--border); background: var(--bg-soft);
-    color: var(--text); font-family: var(--mono); font-size: 11.5px; font-weight: 700;
-    padding: 6px 8px; border-radius: 7px; cursor: pointer;
+    color: var(--text); font-family: var(--mono); font-size: 12px; font-weight: 700;
+    padding: 8px 8px; border-radius: 8px; cursor: pointer;
   }
   .t-btn.go { background: var(--accent); border-color: var(--accent); color: #fff; }
 
