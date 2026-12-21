@@ -260,6 +260,11 @@
     flex-basis: 100%; font-size: 11.5px; font-weight: 700; color: var(--red);
     background: var(--red-soft); border-radius: 8px; padding: 6px 9px; margin-top: 2px;
   }
+  .v-chip .chip-done {
+    display: inline-block; margin-left: 4px; font-size: 9.5px; font-weight: 800;
+    color: var(--green);
+  }
+  .v-chip.selected .chip-done { color: #fff; }
 
   .ex-meta-bar {
     display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;
@@ -1569,6 +1574,53 @@ function parseTargetMaxReps(targetReps) {
 }
 ensureCurrentWeekReset();
 
+function ensureByVariant(session) {
+  if (!session._byVariant || typeof session._byVariant !== "object" || Array.isArray(session._byVariant)) {
+    session._byVariant = {};
+  }
+  return session._byVariant;
+}
+function buildFreshRowsForVariant(ex, vName, varStats, useSlotLastReps) {
+  const vStat = varStats && varStats[vName];
+  let initW = (vStat && vStat.nextWeight !== undefined && vStat.nextWeight !== null)
+    ? Number(vStat.nextWeight)
+    : (vStat && vStat.weight !== undefined && vStat.weight !== null)
+      ? Number(vStat.weight)
+      : (ex.weight || 0);
+  if (isWeightedPullup(vName)) {
+    initW = pullupWeightOrRef(initW);
+  } else if (isAssistPullup(vName)) {
+    initW = (initW <= 0 && initW >= -BODY_WEIGHT_REF) ? initW : -30;
+  }
+  const fallbackTarget = parseInt(String(ex.targetReps).split("~")[0], 10) || 10;
+  const activeVariant = ex.selected || ex.name;
+  const arr = [];
+  for (let i = 0; i < ex.sets; i++) {
+    const defReps = (vStat && vStat.lastReps && vStat.lastReps[i] !== undefined)
+      ? vStat.lastReps[i]
+      : (useSlotLastReps !== false && vName === activeVariant && ex.lastReps && ex.lastReps[i] !== undefined)
+        ? ex.lastReps[i]
+        : fallbackTarget;
+    arr.push({ weight: initW, reps: defReps, done: false });
+  }
+  return arr;
+}
+function getAllVariantRowsForExercise(session, ex) {
+  const out = [];
+  const activeVariant = ex.selected || ex.name;
+  const byStore = session && session._byVariant && session._byVariant[ex.id];
+  if (activeVariant && Array.isArray(session[ex.id])) {
+    out.push({ variantName: activeVariant, rows: session[ex.id] });
+  }
+  if (byStore && typeof byStore === "object") {
+    Object.keys(byStore).forEach(v => {
+      if (v === activeVariant) return;
+      if (Array.isArray(byStore[v])) out.push({ variantName: v, rows: byStore[v] });
+    });
+  }
+  return out;
+}
+
 function getTodaySession(dayKey, routine) {
   ensureCurrentWeekReset();
   try {
@@ -1576,9 +1628,22 @@ function getTodaySession(dayKey, routine) {
     if (raw) {
       const saved = JSON.parse(raw);
       const varStatsSaved = getVariantStats();
+      const byStore = ensureByVariant(saved);
       let changed = false;
       routine.forEach(ex => {
         const vName = ex.selected || ex.name;
+        if (!byStore[ex.id] || typeof byStore[ex.id] !== "object" || Array.isArray(byStore[ex.id])) byStore[ex.id] = {};
+        const store = byStore[ex.id];
+        if (!Array.isArray(saved[ex.id])) {
+          if (Array.isArray(store[vName])) {
+            saved[ex.id] = store[vName];
+          } else {
+            saved[ex.id] = buildFreshRowsForVariant(ex, vName, varStatsSaved);
+            changed = true;
+          }
+        }
+        // 현재 선택 종목의 세트(session[ex.id])를 종목별 저장소의 같은 종목 칸과 연결
+        store[vName] = saved[ex.id];
         if (isWeightedPullup(vName) && Array.isArray(saved[ex.id])) {
           const vStat = varStatsSaved[vName];
           const stW = (vStat && Number(vStat.weight) > 0) ? Number(vStat.weight) : 0;
@@ -1593,26 +1658,12 @@ function getTodaySession(dayKey, routine) {
     }
   } catch (e) {}
   const varStats = getVariantStats();
-  const init = {};
+  const init = { _byVariant: {} };
   routine.forEach(ex => {
     const vName = ex.selected || ex.name;
-    const vStat = varStats[vName];
-    let initW = (vStat && vStat.nextWeight !== undefined && vStat.nextWeight !== null)
-      ? Number(vStat.nextWeight)
-      : (vStat && vStat.weight !== undefined && vStat.weight !== null)
-        ? Number(vStat.weight)
-        : (ex.weight || 0);
-    if (isWeightedPullup(vName)) initW = pullupWeightOrRef(initW);
-    const arr = [];
-    for (let i = 0; i < ex.sets; i++) {
-      const defReps = (vStat && vStat.lastReps && vStat.lastReps[i] !== undefined)
-        ? vStat.lastReps[i]
-        : (ex.lastReps && ex.lastReps[i] !== undefined)
-          ? ex.lastReps[i]
-          : (parseInt(String(ex.targetReps).split("~")[0], 10) || 10);
-      arr.push({ weight: initW, reps: defReps, done: false });
-    }
+    const arr = buildFreshRowsForVariant(ex, vName, varStats);
     init[ex.id] = arr;
+    init._byVariant[ex.id] = { [vName]: arr };
   });
   return init;
 }
@@ -1792,14 +1843,15 @@ function renderSummary() {
   const session = getTodaySession(activeDay, routine);
   let totalSets = 0, doneSets = 0, totalVol = 0;
   routine.forEach(ex => {
-    const rows = session[ex.id] || [];
-    const exName = ex.selected || ex.name;
-    totalSets += rows.length;
-    rows.forEach(r => {
-      if (r.done) {
-        doneSets++;
-        totalVol += effectiveWeight(exName, r.weight) * (Number(r.reps) || 0);
-      }
+    const activeRows = session[ex.id] || [];
+    totalSets += activeRows.length;
+    getAllVariantRowsForExercise(session, ex).forEach(({ variantName, rows }) => {
+      rows.forEach(r => {
+        if (r && r.done) {
+          doneSets++;
+          totalVol += effectiveWeight(variantName, r.weight) * (Number(r.reps) || 0);
+        }
+      });
     });
   });
   document.getElementById("sumSets").textContent = `${doneSets}/${totalSets}`;
@@ -1883,16 +1935,11 @@ function deleteVariantFromPattern(pattern, name) {
   // 선택 중이던 종목이 삭제됐으면 남아있는 첫 종목으로 자동 전환 (모든 Day의 같은 패턴 종목)
   ["day1", "day2", "day3", "day4"].forEach(dk => {
     const list = getRoutine(dk);
-    let changed = false;
     list.forEach(ex => {
       if (ex.pattern === pattern && (ex.selected || ex.name) === name) {
-        ex.selected = fallback;
-        if (VARIANT_REPS[fallback]) ex.targetReps = VARIANT_REPS[fallback];
-        if (VARIANT_REST[fallback]) ex.rest = VARIANT_REST[fallback];
-        changed = true;
+        selectVariantForExercise(dk, ex.id, fallback);
       }
     });
-    if (changed) saveRoutine(dk, list);
   });
   return { ok: true, fallback };
 }
@@ -1901,36 +1948,46 @@ function selectVariantForExercise(dayKey, exId, chosen) {
   const routine = getRoutine(dayKey);
   const ex = routine.find(x => x.id === exId);
   if (!ex) return;
+  const prevVariant = ex.selected || ex.name;
+  const session = getTodaySession(dayKey, routine);
+  const byStore = ensureByVariant(session);
+  if (!byStore[ex.id] || typeof byStore[ex.id] !== "object" || Array.isArray(byStore[ex.id])) byStore[ex.id] = {};
+  const store = byStore[ex.id];
+
+  // 전환 전 종목의 현재 세트를 종목별 저장소에 보존
+  if (Array.isArray(session[ex.id])) {
+    store[prevVariant] = session[ex.id];
+  }
+
+  const stAll = getVariantStats();
+  let st = stAll[chosen];
+  if (isWeightedPullup(chosen) && (!st || !(Number(st.weight) > 0))) {
+    stAll[chosen] = { ...(st || {}), weight: BODY_WEIGHT_REF, lastReps: (st && st.lastReps) || [] };
+    saveVariantStats(stAll);
+    st = stAll[chosen];
+  }
+
   ex.selected = chosen;
   if (VARIANT_REPS[chosen]) ex.targetReps = VARIANT_REPS[chosen];
   if (VARIANT_REST[chosen]) ex.rest = VARIANT_REST[chosen];
-  const session = getTodaySession(dayKey, routine);
-  const rows = session[ex.id] || [];
-  const stAll = getVariantStats();
-  const st = stAll[chosen];
-  let targetW;
-  if (isWeightedPullup(chosen)) {
-    targetW = (st && Number(st.weight) > 0) ? Number(st.weight) : BODY_WEIGHT_REF;
-    if (!st || !(Number(st.weight) > 0)) {
-      stAll[chosen] = { ...(st || {}), weight: targetW, lastReps: (st && st.lastReps) || [] };
-      saveVariantStats(stAll);
-    }
-  } else if (isAssistPullup(chosen)) {
-    const raw = (st && st.weight !== undefined && st.weight !== null) ? Number(st.weight) : -30;
-    targetW = (raw <= 0 && raw >= -BODY_WEIGHT_REF) ? raw : -30;
-  } else if (st) {
-    targetW = st.weight;
+
+  if (prevVariant !== chosen && Array.isArray(store[chosen])) {
+    // 오늘 이미 이 종목으로 기록한 세트가 있으면 그대로 복원 (완료 체크 포함)
+    session[ex.id] = store[chosen];
+  } else if (prevVariant === chosen && Array.isArray(session[ex.id])) {
+    // 같은 칩을 다시 탭 → 오늘 입력값 유지
+  } else {
+    // 오늘 처음 고른 종목 → 모든 세트 미체크 상태의 새 배열
+    const fresh = buildFreshRowsForVariant(ex, chosen, stAll, false);
+    session[ex.id] = fresh;
+    store[chosen] = fresh;
   }
-  if (targetW !== undefined) {
-    ex.weight = targetW;
-    if (isWeightedPullup(chosen) && ex.nextWeight !== undefined && ex.nextWeight !== null && !(Number(ex.nextWeight) > 0)) ex.nextWeight = targetW;
-    session[ex.id] = rows.map((r, idx) => ({
-      ...r,
-      weight: targetW,
-      reps: (st && st.lastReps && st.lastReps[idx] !== undefined) ? st.lastReps[idx] : r.reps
-    }));
-    saveTodaySession(dayKey, session);
-  }
+  store[chosen] = session[ex.id];
+
+  const curRows = session[ex.id] || [];
+  if (curRows.length && curRows[0].weight !== undefined) ex.weight = Number(curRows[0].weight) || 0;
+  if (isWeightedPullup(chosen) && ex.nextWeight !== undefined && ex.nextWeight !== null && !(Number(ex.nextWeight) > 0)) ex.nextWeight = ex.weight;
+  saveTodaySession(dayKey, session);
   saveRoutine(dayKey, routine);
 }
 
@@ -1971,14 +2028,12 @@ function handleChipEditTap(ex, name) {
     // 두 번째 탭 → 삭제 확정
     chipPendingDelete = null;
     if (chipPendingTimer) { clearTimeout(chipPendingTimer); chipPendingTimer = null; }
-    const wasSelected = (ex.selected || ex.name) === name;
     const res = deleteVariantFromPattern(pattern, name);
     if (!res.ok) {
       if (res.reason === "last") showChipEditNotice(ex.id, lastMsg);
       renderWorkout();
       return;
     }
-    if (wasSelected) selectVariantForExercise(activeDay, ex.id, res.fallback);
     if (activeTab === "workout") renderWorkout();
     return;
   }
@@ -2087,6 +2142,7 @@ function renderWorkout() {
 
     const isChipEditing = chipEditExId === ex.id;
     const options = getOptionsForPattern(ex.pattern);
+    const slotVariantStore = (session._byVariant && session._byVariant[ex.id]) || {};
     const wTag = formatWeightTag(activeVariant, dispWeight);
     const lastStr = lastRepsArr.length
       ? `${dispWeight ? wTag + " · " : ""}${lastRepsArr.join("/")}회`
@@ -2133,7 +2189,10 @@ function renderWorkout() {
               const isSel = opt === activeVariant;
               const isPrev = ex.lastCompletedVariant === opt;
               const isPending = isChipEditing && chipPendingDelete && chipPendingDelete.exId === ex.id && chipPendingDelete.name === opt;
-              return `<button class="v-chip ${isSel ? "selected" : ""} ${isPrev ? "prev-done" : ""} ${isChipEditing ? "edit" : ""} ${isPending ? "pending-del" : ""}" data-var="${opt}">${opt}${isPrev ? `<span class="prev-tag">직전</span>` : ""}${isChipEditing ? `<span class="chip-x">${isPending ? "삭제?" : "×"}</span>` : ""}</button>`;
+              const optRows = isSel ? rows : (Array.isArray(slotVariantStore[opt]) ? slotVariantStore[opt] : []);
+              const optDone = optRows.filter(r => r && r.done).length;
+              const doneBadge = (!isChipEditing && !isSel && optDone > 0) ? `<span class="chip-done">✓${optDone}/${optRows.length}</span>` : "";
+              return `<button class="v-chip ${isSel ? "selected" : ""} ${isPrev ? "prev-done" : ""} ${isChipEditing ? "edit" : ""} ${isPending ? "pending-del" : ""}" data-var="${opt}">${opt}${isPrev ? `<span class="prev-tag">직전</span>` : ""}${doneBadge}${isChipEditing ? `<span class="chip-x">${isPending ? "삭제?" : "×"}</span>` : ""}</button>`;
             }).join("")}
             <button class="v-chip custom-btn" data-addvar="${ex.id}">+ 직접 추가</button>
             ${isChipEditing ? `<div class="chip-edit-hint">삭제할 종목을 한 번 누르면 빨갛게 바뀌고, 한 번 더 누르면 삭제돼요. 기록은 남아 있어서 나중에 + 직접 추가로 같은 이름을 넣으면 다시 나타나고 기록도 이어져요.</div>` : ""}
@@ -2566,30 +2625,43 @@ document.getElementById("finishBtn").onclick = () => {
   const exSnapshot = [];
 
   routine.forEach(ex => {
-    const rows = (session[ex.id] || []).filter(r => r.done);
-    if (rows.length > 0) {
-      const variantName = ex.selected || ex.name;
-      totalSets += rows.length;
-      const vol = rows.reduce((a, r) => a + effectiveWeight(variantName, r.weight) * (Number(r.reps) || 0), 0);
+    const activeVariant = ex.selected || ex.name;
+    const variantEntries = getAllVariantRowsForExercise(session, ex)
+      .map(v => ({ variantName: v.variantName, doneRows: (v.rows || []).filter(r => r && r.done) }))
+      .filter(v => v.doneRows.length > 0);
+    if (!variantEntries.length) return;
+    const activeHasDone = variantEntries.some(v => v.variantName === activeVariant);
+    variantEntries.forEach((entry, entryIdx) => {
+      const { variantName, doneRows } = entry;
+      const isActive = variantName === activeVariant;
+      totalSets += doneRows.length;
+      const vol = doneRows.reduce((a, r) => a + effectiveWeight(variantName, r.weight) * (Number(r.reps) || 0), 0);
       totalVol += vol;
-      const workOnly = rows.filter(r => r.type !== "warmup" && r.type !== "drop");
-      const statRows = workOnly.length ? workOnly : rows;
+      const workOnly = doneRows.filter(r => r.type !== "warmup" && r.type !== "drop");
+      const statRows = workOnly.length ? workOnly : doneRows;
       const repsList = statRows.map(r => Number(r.reps) || 0);
-      const rawNextW = (ex.nextWeight !== undefined && ex.nextWeight !== null) ? Number(ex.nextWeight) : statRows[0].weight;
+      const prevStat = varStats[variantName] || {};
+      const pendingNext = (isActive && ex.nextWeight !== undefined && ex.nextWeight !== null)
+        ? Number(ex.nextWeight)
+        : (prevStat.nextWeight !== undefined && prevStat.nextWeight !== null && prevStat.nextWeight !== "" ? Number(prevStat.nextWeight) : null);
+      const rawNextW = (pendingNext !== null && !Number.isNaN(pendingNext)) ? pendingNext : statRows[0].weight;
       const nextW = normalizeVariantWeight(variantName, rawNextW);
-      ex.lastReps = repsList;
-      ex.weight = nextW;
-      ex.lastCompletedVariant = variantName;
-      delete ex.nextWeight;
-      const nextStat = { ...(varStats[variantName] || {}), weight: nextW, lastReps: repsList };
+      const nextStat = { ...prevStat, weight: nextW, lastReps: repsList };
       delete nextStat.nextWeight;
       varStats[variantName] = nextStat;
+      const isRepresentative = isActive || (!activeHasDone && entryIdx === variantEntries.length - 1);
+      if (isRepresentative) {
+        ex.lastCompletedVariant = variantName;
+        ex.lastReps = repsList;
+        ex.weight = nextW;
+        if (isActive) delete ex.nextWeight;
+      }
       exSnapshot.push({
         name: variantName, slot: ex.name, pattern: ex.pattern,
-        sets: rows.length, workSets: workOnly.length,
-        maxW: Math.max(...rows.map(r => effectiveWeight(variantName, r.weight))), vol
+        sets: doneRows.length, workSets: workOnly.length,
+        maxW: Math.max(...doneRows.map(r => effectiveWeight(variantName, r.weight))), vol
       });
-    }
+    });
   });
   if (totalSets === 0) return;
 
