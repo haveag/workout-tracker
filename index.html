@@ -30,6 +30,8 @@
     --green-soft: rgba(34, 197, 94, 0.16);
     --amber: #f59e0b;
     --amber-soft: rgba(245, 158, 11, 0.16);
+    --red: #f87171;
+    --red-soft: rgba(239, 68, 68, 0.18);
     --pink: #ec4899;
     --pink-soft: rgba(236, 72, 153, 0.16);
     --purple: #a855f7;
@@ -57,6 +59,8 @@
       --green-soft: rgba(22, 163, 74, 0.12);
       --amber: #d97706;
       --amber-soft: rgba(217, 119, 6, 0.12);
+      --red: #dc2626;
+      --red-soft: rgba(220, 38, 38, 0.12);
       --pink: #db2777;
       --pink-soft: rgba(219, 39, 119, 0.12);
       --purple: #9333ea;
@@ -228,6 +232,33 @@
   .v-chip.selected .prev-tag { color: #fde68a; }
   .v-chip.custom-btn {
     border-style: dashed; color: var(--text-dim);
+  }
+  .chip-edit-btn {
+    border: 1px solid var(--border); background: var(--bg-soft); color: var(--text-muted);
+    font-family: var(--font); font-size: 11px; font-weight: 700;
+    padding: 6px 11px; min-height: 32px; border-radius: 999px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 3px;
+  }
+  .chip-edit-btn.active {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .v-chip.edit { padding-right: 7px; }
+  .v-chip .chip-x {
+    display: inline-block; margin-left: 5px; font-size: 12px; font-weight: 800;
+    color: var(--text-dim);
+  }
+  .v-chip.selected .chip-x { color: rgba(255, 255, 255, 0.85); }
+  .v-chip.pending-del {
+    background: var(--red-soft); border-color: var(--red); color: var(--red);
+  }
+  .v-chip.pending-del .chip-x { color: var(--red); }
+  .chip-edit-hint {
+    flex-basis: 100%; font-size: 11px; color: var(--text-muted);
+    margin-top: 2px; line-height: 1.45;
+  }
+  .chip-edit-notice {
+    flex-basis: 100%; font-size: 11.5px; font-weight: 700; color: var(--red);
+    background: var(--red-soft); border-radius: 8px; padding: 6px 9px; margin-top: 2px;
   }
 
   .ex-meta-bar {
@@ -1475,6 +1506,19 @@ function getCustomVariants() {
 function saveCustomVariants(obj) {
   localStorage.setItem("wt_custom_variants", JSON.stringify(obj));
 }
+function getHiddenVariants() {
+  try {
+    const raw = localStorage.getItem("wt_hidden_variants");
+    if (raw) {
+      const obj = JSON.parse(raw);
+      if (obj && typeof obj === "object" && !Array.isArray(obj)) return obj;
+    }
+  } catch (e) {}
+  return {};
+}
+function saveHiddenVariants(obj) {
+  localStorage.setItem("wt_hidden_variants", JSON.stringify(obj));
+}
 function getVariantStats() {
   try {
     const raw = localStorage.getItem("wt_variant_stats");
@@ -1592,6 +1636,11 @@ let expandedExId = sessionStorage.getItem("wt_expanded_ex") || null;
 let editingExId = null;
 let customVarPattern = null;
 let customVarExId = null;
+let chipEditExId = sessionStorage.getItem("wt_chip_edit_ex") || null;
+let chipPendingDelete = null; // { exId, name }
+let chipEditNotice = null; // { exId, text }
+let chipPendingTimer = null;
+let chipNoticeTimer = null;
 
 // Timer (persistent via endAt in localStorage)
 let timerLeft = 90, timerDefault = 90, timerRunning = false, timerInterval = null, timerLabel = "휴식 타이머 대기", timerEndAt = 0;
@@ -1793,6 +1842,7 @@ function renderDayPills() {
       activeDay = k;
       sessionStorage.setItem("wt_active_day", k);
       expandedExId = null;
+      if (chipEditExId) setChipEditMode(null);
       renderWorkout();
     };
     wrap.appendChild(btn);
@@ -1802,7 +1852,149 @@ function renderDayPills() {
 function getOptionsForPattern(pattern) {
   const base = PATTERN_OPTIONS[pattern] || [];
   const custom = (getCustomVariants()[pattern] || []);
-  return Array.from(new Set([...base, ...custom]));
+  const hiddenSet = new Set(getHiddenVariants()[pattern] || []);
+  return Array.from(new Set([...base, ...custom])).filter(v => !hiddenSet.has(v));
+}
+
+function deleteVariantFromPattern(pattern, name) {
+  const before = getOptionsForPattern(pattern);
+  if (!before.includes(name)) return { ok: false, reason: "notfound" };
+  if (before.length <= 1) return { ok: false, reason: "last" };
+
+  // 직접 추가한 종목이면 목록에서 제거
+  const custom = getCustomVariants();
+  if (Array.isArray(custom[pattern]) && custom[pattern].includes(name)) {
+    custom[pattern] = custom[pattern].filter(v => v !== name);
+    if (custom[pattern].length === 0) delete custom[pattern];
+    saveCustomVariants(custom);
+  }
+  // 기본 종목이면 숨김 목록에 추가 (wt_variant_stats 기록은 그대로 보존)
+  const base = PATTERN_OPTIONS[pattern] || [];
+  if (base.includes(name)) {
+    const hidden = getHiddenVariants();
+    hidden[pattern] = Array.from(new Set([...(Array.isArray(hidden[pattern]) ? hidden[pattern] : []), name]));
+    saveHiddenVariants(hidden);
+  }
+
+  const remaining = getOptionsForPattern(pattern);
+  const fallback = remaining[0];
+  if (!fallback) return { ok: false, reason: "last" };
+
+  // 선택 중이던 종목이 삭제됐으면 남아있는 첫 종목으로 자동 전환 (모든 Day의 같은 패턴 종목)
+  ["day1", "day2", "day3", "day4"].forEach(dk => {
+    const list = getRoutine(dk);
+    let changed = false;
+    list.forEach(ex => {
+      if (ex.pattern === pattern && (ex.selected || ex.name) === name) {
+        ex.selected = fallback;
+        if (VARIANT_REPS[fallback]) ex.targetReps = VARIANT_REPS[fallback];
+        if (VARIANT_REST[fallback]) ex.rest = VARIANT_REST[fallback];
+        changed = true;
+      }
+    });
+    if (changed) saveRoutine(dk, list);
+  });
+  return { ok: true, fallback };
+}
+
+function selectVariantForExercise(dayKey, exId, chosen) {
+  const routine = getRoutine(dayKey);
+  const ex = routine.find(x => x.id === exId);
+  if (!ex) return;
+  ex.selected = chosen;
+  if (VARIANT_REPS[chosen]) ex.targetReps = VARIANT_REPS[chosen];
+  if (VARIANT_REST[chosen]) ex.rest = VARIANT_REST[chosen];
+  const session = getTodaySession(dayKey, routine);
+  const rows = session[ex.id] || [];
+  const stAll = getVariantStats();
+  const st = stAll[chosen];
+  let targetW;
+  if (isWeightedPullup(chosen)) {
+    targetW = (st && Number(st.weight) > 0) ? Number(st.weight) : BODY_WEIGHT_REF;
+    if (!st || !(Number(st.weight) > 0)) {
+      stAll[chosen] = { ...(st || {}), weight: targetW, lastReps: (st && st.lastReps) || [] };
+      saveVariantStats(stAll);
+    }
+  } else if (isAssistPullup(chosen)) {
+    const raw = (st && st.weight !== undefined && st.weight !== null) ? Number(st.weight) : -30;
+    targetW = (raw <= 0 && raw >= -BODY_WEIGHT_REF) ? raw : -30;
+  } else if (st) {
+    targetW = st.weight;
+  }
+  if (targetW !== undefined) {
+    ex.weight = targetW;
+    if (isWeightedPullup(chosen) && ex.nextWeight !== undefined && ex.nextWeight !== null && !(Number(ex.nextWeight) > 0)) ex.nextWeight = targetW;
+    session[ex.id] = rows.map((r, idx) => ({
+      ...r,
+      weight: targetW,
+      reps: (st && st.lastReps && st.lastReps[idx] !== undefined) ? st.lastReps[idx] : r.reps
+    }));
+    saveTodaySession(dayKey, session);
+  }
+  saveRoutine(dayKey, routine);
+}
+
+function clearChipEditTimers() {
+  if (chipPendingTimer) { clearTimeout(chipPendingTimer); chipPendingTimer = null; }
+  if (chipNoticeTimer) { clearTimeout(chipNoticeTimer); chipNoticeTimer = null; }
+}
+function setChipEditMode(exId) {
+  chipEditExId = exId || null;
+  chipPendingDelete = null;
+  chipEditNotice = null;
+  clearChipEditTimers();
+  if (chipEditExId) sessionStorage.setItem("wt_chip_edit_ex", chipEditExId);
+  else sessionStorage.removeItem("wt_chip_edit_ex");
+}
+function showChipEditNotice(exId, text) {
+  chipEditNotice = { exId, text };
+  if (chipNoticeTimer) clearTimeout(chipNoticeTimer);
+  chipNoticeTimer = setTimeout(() => {
+    if (chipEditNotice && chipEditNotice.exId === exId) {
+      chipEditNotice = null;
+      if (activeTab === "workout") renderWorkout();
+    }
+  }, 2600);
+}
+function handleChipEditTap(ex, name) {
+  const pattern = ex.pattern;
+  const opts = getOptionsForPattern(pattern);
+  const lastMsg = "⚠️ 마지막 종목은 삭제할 수 없어요. 부위마다 최소 1개는 남겨둬요.";
+  if (opts.length <= 1) {
+    chipPendingDelete = null;
+    if (chipPendingTimer) { clearTimeout(chipPendingTimer); chipPendingTimer = null; }
+    showChipEditNotice(ex.id, lastMsg);
+    renderWorkout();
+    return;
+  }
+  if (chipPendingDelete && chipPendingDelete.exId === ex.id && chipPendingDelete.name === name) {
+    // 두 번째 탭 → 삭제 확정
+    chipPendingDelete = null;
+    if (chipPendingTimer) { clearTimeout(chipPendingTimer); chipPendingTimer = null; }
+    const wasSelected = (ex.selected || ex.name) === name;
+    const res = deleteVariantFromPattern(pattern, name);
+    if (!res.ok) {
+      if (res.reason === "last") showChipEditNotice(ex.id, lastMsg);
+      renderWorkout();
+      return;
+    }
+    if (wasSelected) selectVariantForExercise(activeDay, ex.id, res.fallback);
+    if (activeTab === "workout") renderWorkout();
+    return;
+  }
+  // 첫 번째 탭 → 삭제 확인 대기 상태 (2.5초 뒤 자동 해제)
+  chipPendingDelete = { exId: ex.id, name };
+  chipEditNotice = null;
+  if (chipNoticeTimer) { clearTimeout(chipNoticeTimer); chipNoticeTimer = null; }
+  if (chipPendingTimer) clearTimeout(chipPendingTimer);
+  chipPendingTimer = setTimeout(() => {
+    if (chipPendingDelete && chipPendingDelete.exId === ex.id && chipPendingDelete.name === name) {
+      chipPendingDelete = null;
+      chipPendingTimer = null;
+      if (activeTab === "workout") renderWorkout();
+    }
+  }, 2500);
+  renderWorkout();
 }
 
 function renderDayNoteUI() {
@@ -1893,6 +2085,7 @@ function renderWorkout() {
     const card = document.createElement("div");
     card.className = "ex-card" + (isExpanded ? " expanded" : "") + (doneCount === rows.length && rows.length > 0 ? " all-done" : "");
 
+    const isChipEditing = chipEditExId === ex.id;
     const options = getOptionsForPattern(ex.pattern);
     const wTag = formatWeightTag(activeVariant, dispWeight);
     const lastStr = lastRepsArr.length
@@ -1933,14 +2126,18 @@ function renderWorkout() {
         <div class="variant-box">
           <div class="variant-label">
             <span>오늘 할 종목 고르기 (${ex.pattern})</span>
+            <button type="button" class="chip-edit-btn ${isChipEditing ? "active" : ""}" data-chip-edit="${ex.id}">${isChipEditing ? "✓ 편집 완료" : "✂️ 칩 편집"}</button>
           </div>
-          <div class="variant-chips">
+          <div class="variant-chips ${isChipEditing ? "editing" : ""}">
             ${options.map(opt => {
               const isSel = opt === activeVariant;
               const isPrev = ex.lastCompletedVariant === opt;
-              return `<button class="v-chip ${isSel ? "selected" : ""} ${isPrev ? "prev-done" : ""}" data-var="${opt}">${opt}${isPrev ? `<span class="prev-tag">직전</span>` : ""}</button>`;
+              const isPending = isChipEditing && chipPendingDelete && chipPendingDelete.exId === ex.id && chipPendingDelete.name === opt;
+              return `<button class="v-chip ${isSel ? "selected" : ""} ${isPrev ? "prev-done" : ""} ${isChipEditing ? "edit" : ""} ${isPending ? "pending-del" : ""}" data-var="${opt}">${opt}${isPrev ? `<span class="prev-tag">직전</span>` : ""}${isChipEditing ? `<span class="chip-x">${isPending ? "삭제?" : "×"}</span>` : ""}</button>`;
             }).join("")}
             <button class="v-chip custom-btn" data-addvar="${ex.id}">+ 직접 추가</button>
+            ${isChipEditing ? `<div class="chip-edit-hint">삭제할 종목을 한 번 누르면 빨갛게 바뀌고, 한 번 더 누르면 삭제돼요. 기록은 남아 있어서 나중에 + 직접 추가로 같은 이름을 넣으면 다시 나타나고 기록도 이어져요.</div>` : ""}
+            ${isChipEditing && chipEditNotice && chipEditNotice.exId === ex.id ? `<div class="chip-edit-notice">${chipEditNotice.text}</div>` : ""}
           </div>
         </div>
         <div class="ex-meta-bar">
@@ -2001,49 +2198,36 @@ function renderWorkout() {
     card.querySelector(".ex-summary-row").onclick = () => {
       expandedExId = isExpanded ? null : ex.id;
       sessionStorage.setItem("wt_expanded_ex", expandedExId || "");
+      if (chipEditExId) setChipEditMode(null);
       renderWorkout();
     };
 
-    // Variant selection
+    // Variant selection / chip edit
     card.querySelectorAll("[data-var]").forEach(btn => {
       btn.onclick = (e) => {
         e.stopPropagation();
         const chosen = btn.dataset.var;
-        ex.selected = chosen;
-        if (VARIANT_REPS[chosen]) ex.targetReps = VARIANT_REPS[chosen];
-        if (VARIANT_REST[chosen]) ex.rest = VARIANT_REST[chosen];
-        const stAll = getVariantStats();
-        const st = stAll[chosen];
-        let targetW;
-        if (isWeightedPullup(chosen)) {
-          targetW = (st && Number(st.weight) > 0) ? Number(st.weight) : BODY_WEIGHT_REF;
-          if (!st || !(Number(st.weight) > 0)) {
-            stAll[chosen] = { ...(st || {}), weight: targetW, lastReps: (st && st.lastReps) || [] };
-            saveVariantStats(stAll);
-          }
-        } else if (isAssistPullup(chosen)) {
-          const raw = (st && st.weight !== undefined && st.weight !== null) ? Number(st.weight) : -30;
-          targetW = (raw <= 0 && raw >= -BODY_WEIGHT_REF) ? raw : -30;
-        } else if (st) {
-          targetW = st.weight;
+        if (chipEditExId === ex.id) {
+          handleChipEditTap(ex, chosen);
+          return;
         }
-        if (targetW !== undefined) {
-          ex.weight = targetW;
-          if (isWeightedPullup(chosen) && ex.nextWeight !== undefined && ex.nextWeight !== null && !(Number(ex.nextWeight) > 0)) ex.nextWeight = targetW;
-          session[ex.id] = rows.map((r, idx) => ({
-            ...r,
-            weight: targetW,
-            reps: (st && st.lastReps && st.lastReps[idx] !== undefined) ? st.lastReps[idx] : r.reps
-          }));
-          saveTodaySession(activeDay, session);
-        }
-        saveRoutine(activeDay, routine);
+        selectVariantForExercise(activeDay, ex.id, chosen);
         renderWorkout();
       };
     });
 
+    const chipEditBtn = card.querySelector(`[data-chip-edit="${ex.id}"]`);
+    if (chipEditBtn) {
+      chipEditBtn.onclick = (e) => {
+        e.stopPropagation();
+        setChipEditMode(chipEditExId === ex.id ? null : ex.id);
+        renderWorkout();
+      };
+    }
+
     card.querySelector(`[data-addvar="${ex.id}"]`).onclick = (e) => {
       e.stopPropagation();
+      chipPendingDelete = null;
       customVarPattern = ex.pattern;
       customVarExId = ex.id;
       document.getElementById("vName").value = "";
@@ -2350,14 +2534,25 @@ document.getElementById("vCancel").onclick = () => document.getElementById("varM
 document.getElementById("vSave").onclick = () => {
   const v = document.getElementById("vName").value.trim();
   if (!v || !customVarPattern) return;
-  const custom = getCustomVariants();
-  custom[customVarPattern] = custom[customVarPattern] || [];
-  if (!custom[customVarPattern].includes(v)) custom[customVarPattern].push(v);
-  saveCustomVariants(custom);
+  const pattern = customVarPattern;
+  // 숨겨둔 기본 종목과 같은 이름을 다시 추가하면 숨김을 풀어 다시 칩에 나타나게 한다
+  const hidden = getHiddenVariants();
+  if (Array.isArray(hidden[pattern]) && hidden[pattern].includes(v)) {
+    hidden[pattern] = hidden[pattern].filter(x => x !== v);
+    if (hidden[pattern].length === 0) delete hidden[pattern];
+    saveHiddenVariants(hidden);
+  }
+  // 기본 종목이 아닌 이름만 직접 추가 목록에 넣는다
+  const base = PATTERN_OPTIONS[pattern] || [];
+  if (!base.includes(v)) {
+    const custom = getCustomVariants();
+    custom[pattern] = Array.isArray(custom[pattern]) ? custom[pattern] : [];
+    if (!custom[pattern].includes(v)) custom[pattern].push(v);
+    saveCustomVariants(custom);
+  }
 
-  const routine = getRoutine(activeDay);
-  const ex = routine.find(x => x.id === customVarExId);
-  if (ex) { ex.selected = v; saveRoutine(activeDay, routine); }
+  if (customVarExId) selectVariantForExercise(activeDay, customVarExId, v);
+  setChipEditMode(null);
   document.getElementById("varModal").classList.remove("open");
   renderWorkout();
 };
@@ -2572,6 +2767,7 @@ function renderPatterns() {
         e.stopPropagation();
         activeDay = btn.dataset.day;
         expandedExId = btn.dataset.ex;
+        if (chipEditExId) setChipEditMode(null);
         sessionStorage.setItem("wt_active_day", activeDay);
         sessionStorage.setItem("wt_expanded_ex", expandedExId);
         document.querySelector('.main-tab[data-tab="workout"]').click();
