@@ -657,7 +657,7 @@
     transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
   }
   .timer-progress {
-    position: absolute; top: 0; left: 0; right: 0; height: 3px;
+    position: absolute; top: 0; left: 0; right: 0; height: 4px;
     background: rgba(148, 163, 184, 0.16);
   }
   .timer-progress-fill {
@@ -713,6 +713,16 @@
     .timer-main .t-btn.go { background: linear-gradient(180deg, #3b82f6, #2563eb); }
   }
   .timer-foot { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+  .ic-play {
+    display: inline-block; width: 0; height: 0;
+    border-style: solid; border-width: 8px 0 8px 13px;
+    border-color: transparent transparent transparent #fff;
+    margin-left: 3px;
+  }
+  .ic-pause { display: inline-flex; gap: 4px; }
+  .ic-pause::before, .ic-pause::after {
+    content: ""; display: block; width: 4px; height: 15px; border-radius: 2px; background: #fff;
+  }
   .timer-spacer { flex: 1; }
   .t-btn {
     border: 1px solid var(--border); background: var(--bg-soft);
@@ -879,7 +889,7 @@
       <strong id="timerTitle">휴식 타이머 대기</strong>
       <span id="timerSub">세트 체크 시 자동 시작</span>
     </div>
-    <button class="t-btn go" id="tToggle" aria-label="시작">▶</button>
+    <button class="t-btn go" id="tToggle" aria-label="시작"><span class="ic-play"></span></button>
   </div>
   <div class="timer-foot">
     <button class="t-btn" id="tSub15">−15초</button>
@@ -1384,6 +1394,13 @@ function formatWeightTag(name, w) {
     return `총 ${w}kg (각 ${each})`;
   }
   return `총 ${w}kg`;
+}
+function compactWeightTag(name, w) {
+  if (isAssistPullup(name)) {
+    const val = Number(w) || 0;
+    return `실질 ${Math.max(0, BODY_WEIGHT_REF + val)}kg`;
+  }
+  return formatWeightTag(name, w).replace(/\s*\([^)]*\)\s*$/, "");
 }
 function isSyncFirstSet() {
   return localStorage.getItem("wt_sync_first_set") !== "false";
@@ -2033,7 +2050,7 @@ function renderTimer() {
     ? "휴식 끝! 다음 세트 💪"
     : (isUrgent ? "🔥 10초 미만! 준비하세요!" : (timerRunning ? "카운트다운 중..." : "세트 체크 시 자동 시작"));
   const toggleBtn = document.getElementById("tToggle");
-  toggleBtn.textContent = timerRunning ? "❚❚" : "▶";
+  toggleBtn.innerHTML = timerRunning ? '<span class="ic-pause"></span>' : '<span class="ic-play"></span>';
   toggleBtn.setAttribute("aria-label", timerRunning ? "일시정지" : "시작");
 }
 function tickTimer(playBeep) {
@@ -2450,6 +2467,7 @@ function renderWorkout() {
     const options = getOptionsForPattern(ex.pattern);
     const slotVariantStore = (session._byVariant && session._byVariant[ex.id]) || {};
     const wTag = formatWeightTag(activeVariant, dispWeight);
+    const cTag = compactWeightTag(activeVariant, dispWeight);
     const lastStr = lastRepsArr.length
       ? `${dispWeight ? wTag + " · " : ""}${lastRepsArr.join("/")}회`
       : "기록 없음";
@@ -2476,7 +2494,7 @@ function renderWorkout() {
             </div>
             <div class="ex-sub-line">
               <span class="badge ${badgeClass(ex.pattern)}">${ex.pattern}</span>
-              <span class="ex-sub-text">추천 ${ex.targetReps}회 · RIR ${ex.rir} · ${wTag}${ex.nextWeight !== undefined && ex.nextWeight !== null ? ` → ${ex.nextWeight}kg` : ""}</span>
+              <span class="ex-sub-text">추천 ${ex.targetReps}회 · RIR ${ex.rir} · ${cTag}${ex.nextWeight !== undefined && ex.nextWeight !== null ? ` → ${ex.nextWeight}kg` : ""}</span>
             </div>
           </div>
         </div>
