@@ -306,20 +306,28 @@
 
   .ex-name-wrap { min-width: 0; flex: 1; }
   .ex-title-line {
-    display: flex; align-items: center; gap: 5px;
+    display: flex; align-items: baseline; min-width: 0;
     font-size: 14.5px; font-weight: 800; letter-spacing: -0.015em;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; overflow: hidden;
   }
-  .ex-title { overflow: hidden; text-overflow: ellipsis; }
+  .ex-title {
+    flex: 0 1 auto; min-width: 0; max-width: 62%;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
   .ex-variant-tag {
+    flex: 0 1 auto; min-width: 0; margin-left: 4px;
     font-size: 11.5px; font-weight: 700; color: var(--accent-hi);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .ex-note-dot { font-size: 11px; flex-shrink: 0; }
+  .ex-note-dot { font-size: 11px; flex-shrink: 0; margin-left: 3px; }
   .ex-sub-line {
-    font-size: 11px; color: var(--text-muted); margin-top: 3px;
+    display: flex; align-items: center; gap: 5px; min-width: 0;
+    font-size: 10.5px; color: var(--text-muted); margin-top: 4px;
     font-family: var(--mono); font-weight: 500;
+    white-space: nowrap; overflow: hidden;
   }
+  .ex-sub-line .badge { font-family: var(--font); flex-shrink: 0; font-size: 9.5px; padding: 2px 6px; }
+  .ex-sub-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ex-right {
     display: flex; align-items: center; gap: 7px; flex-shrink: 0;
     font-family: var(--mono); font-size: 11.5px; color: var(--text-muted);
@@ -2459,20 +2467,21 @@ function renderWorkout() {
     card.innerHTML = `
       <div class="ex-summary-row">
         <div class="ex-left">
-          <span class="badge ${badgeClass(ex.pattern)}">${ex.pattern}</span>
-          ${ex.ss ? `<span class="badge b-ss">${ex.ss}</span>` : ""}
           <div class="ex-name-wrap">
             <div class="ex-title-line">
               <span class="ex-title">${ex.name}</span>
               ${activeVariant !== ex.name ? `<span class="ex-variant-tag">· ${activeVariant}</span>` : ""}
+              ${ex.ss ? `<span class="badge b-ss">${ex.ss}</span>` : ""}
               ${activeNote ? `<span class="ex-note-dot" title="${activeNote.replace(/"/g, "&quot;")}">📝</span>` : ""}
             </div>
-            <div class="ex-sub-line">추천 ${ex.targetReps}회 · RIR ${ex.rir}</div>
+            <div class="ex-sub-line">
+              <span class="badge ${badgeClass(ex.pattern)}">${ex.pattern}</span>
+              <span class="ex-sub-text">추천 ${ex.targetReps}회 · RIR ${ex.rir} · ${wTag}${ex.nextWeight !== undefined && ex.nextWeight !== null ? ` → ${ex.nextWeight}kg` : ""}</span>
+            </div>
           </div>
         </div>
         <div class="ex-right">
-          ${hitMaxReps && (ex.nextWeight === undefined || ex.nextWeight === null) ? `<span class="badge up-badge">⬆️ +2.5kg</span>` : ""}
-          <span class="ex-weight">${wTag}${ex.nextWeight !== undefined && ex.nextWeight !== null ? ` → ${ex.nextWeight}kg` : ""}</span>
+          ${hitMaxReps && (ex.nextWeight === undefined || ex.nextWeight === null) ? `<span class="badge up-badge">⬆️ +2.5</span>` : ""}
           <span class="ex-done-pill">${doneCount}/${rows.length}</span>
           <span class="chev">▾</span>
         </div>
