@@ -1465,6 +1465,7 @@
   const FREE_LOG = {"date":"2026-12-31","day":"자유운동","sets":3,"volume":725,"note":"자유 운동 — 라잉 트라이셉스 익스텐션 25kg 11/10/8회","items":[{"name":"라잉 트라이셉스 익스텐션","slot":"자유운동","pattern":"팔(삼두)","sets":3,"workSets":3,"maxW":25,"vol":725}]};
   const FREE_NAME = "라잉 트라이셉스 익스텐션";
   const FREE_STAT = {"weight":25,"lastReps":[11,10,8]};
+  const TODAY_TIMER = {"running":false,"endAt":1798715578628,"defaultSec":90,"left":0,"label":"랫풀다운 (맥그립) 휴식"};
   function syncWeekKey(d) {
     const x = new Date(d);
     x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
@@ -1509,6 +1510,8 @@
       localStorage.setItem("wt_session_day1", JSON.stringify(TODAY_SESSION));
       localStorage.setItem("wt_session_week", SYNC_WEEK);
       localStorage.setItem("wt_start_day1", JSON.stringify({ week: SYNC_WEEK, ts: START_TS }));
+      // 미니앱의 현재 휴식 타이머 상태(랫풀다운(맥그립) 종료 상태)로 맞춤 — 크롬에 남아 있던 지난주 타이머 문구 제거
+      localStorage.setItem("wt_timer_state", JSON.stringify(TODAY_TIMER));
 
       // 오늘 선택한 종목 칩(바벨 벤치프레스 등)이 크롬 루틴의 현재 선택과 다를 때만 그 슬롯을 미니앱 상태로 맞춤
       let routine = null;
