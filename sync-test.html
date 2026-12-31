@@ -32,7 +32,8 @@ function summarize(){
     statsLt: stats? stats["라잉 트라이셉스 익스텐션"] : null,
     statsCount: stats? Object.keys(stats).length : 0,
     statsIncline: stats? stats["인클라인 덤벨프레스"] : null,
-    hidden: g("wt_hidden_variants"), theme: g("wt_theme")
+    hidden: g("wt_hidden_variants"), theme: g("wt_theme"),
+    timer: (()=>{try{return JSON.parse(g("wt_timer_state")||"null")}catch(e){return null}})()
   };
 }
 function frameText(){ try{ const d=document.getElementById("phone").contentDocument; return (d.body.innerText||"").replace(/\s+\n/g,"\n").slice(0,900); }catch(e){ return "ERR "+e; } }
