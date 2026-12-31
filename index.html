@@ -1351,7 +1351,7 @@
     <div class="plate-result" id="plateResult"></div>
     <div class="modal-actions">
       <button class="mini-btn" id="plateCancel">닫기</button>
-      <button class="primary-btn" id="plateApply" style="padding:9px;">이 무게 세트에 반영</button>
+      <button class="primary-btn" id="plateApply" style="padding:9px;">세트에 반영</button>
     </div>
   </div>
 </div>
@@ -3316,7 +3316,7 @@ function computeCoach(ex, workRows, isBW, activeVariant, hitMaxReps) {
     });
     if (vols.length >= 3 && vols[0] < vols[1] && vols[1] < vols[2]) fatigueTrend = true;
   } catch (e) {}
-  if (!isBW && (hitMaxReps || (noDrop && rirRoom))) {
+  if (!isBW && (hitMaxReps || (noDrop && rirRoom && !anyBelowMin))) {
     return {
       level: "up", icon: "🔥",
       msg: "🔥 다음엔 +2.5kg 추천!",
@@ -4708,7 +4708,7 @@ function renderGrowth() {
           <div style="font-family:var(--mono);color:var(--green);font-weight:700;">${h.sets}세트 · ${h.volume.toLocaleString()}kg${h.durationMin ? ` · ⏱️ ${h.durationMin}분` : ""}</div>
         </div>
         ${h.note ? `<div style="font-size:11.5px;color:var(--amber);">📝 ${h.note.replace(/</g, "&lt;")}</div>` : ""}
-        ${(h.items && h.items.length) ? `<div class="log-items">${h.items.map(it => `<span class="log-item-chip">${it.name} · ${it.workSets ?? it.sets}세트${it.maxW ? ` · ${it.maxW}kg` : ""}${it.vol ? ` · ${Number(it.vol).toLocaleString()}kg` : ""}</span>`).join("")}</div>` : ""}
+        ${(h.items && h.items.length) ? `<div class="log-items">${h.items.map(it => { const sCnt = (it.workSets !== undefined && it.workSets !== null) ? it.workSets : it.sets; return `<span class="log-item-chip">${it.name}${sCnt !== undefined && sCnt !== null ? ` · ${sCnt}세트` : ""}${it.maxW ? ` · ${it.maxW}kg` : ""}${it.vol ? ` · ${Number(it.vol).toLocaleString()}kg` : ""}</span>`; }).join("")}</div>` : ""}
       </div>`).join("");
 }
 
