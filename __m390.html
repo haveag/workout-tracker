@@ -9,6 +9,23 @@
 </style>
 </head>
 <body>
-<iframe id="phone" src="./index.html?m=390"></iframe>
+<iframe id="phone"></iframe>
+<script>
+(function(){
+  var p = new URLSearchParams(location.search);
+  if (p.get("reset") === "1") {
+    try { Object.keys(localStorage).filter(function(k){ return k.indexOf("wt_") === 0; }).forEach(function(k){ localStorage.removeItem(k); }); } catch(e) {}
+  }
+  if (location.hash.length > 1) {
+    try {
+      var json = decodeURIComponent(escape(atob(location.hash.slice(1))));
+      var j = JSON.parse(json);
+      var keys = j.keys || j;
+      Object.keys(keys).forEach(function(k){ if (k.indexOf("wt_") === 0 && typeof keys[k] === "string") localStorage.setItem(k, keys[k]); });
+    } catch(e) { document.title = "seed err " + e; }
+  }
+  document.getElementById("phone").src = "./index.html?m=390&t=" + Date.now();
+})();
+</script>
 </body>
 </html>
