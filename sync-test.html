@@ -11,10 +11,11 @@ function clearWt(){ Object.keys(localStorage).filter(k=>k.indexOf("wt_")===0).fo
 function seed(obj){ clearWt(); Object.keys(obj).forEach(k=>localStorage.setItem(k, obj[k])); }
 function summarize(){
   const g = k => localStorage.getItem(k);
-  let sess=null, rout=null, hist=[];
+  let sess=null, rout=null, hist=[], stats=null;
   try{sess=JSON.parse(g("wt_session_day1")||"null")}catch(e){}
   try{rout=JSON.parse(g("wt_routine_day1")||"null")}catch(e){}
   try{hist=JSON.parse(g("wt_history_log")||"[]")}catch(e){}
+  try{stats=JSON.parse(g("wt_variant_stats")||"{}")}catch(e){}
   let done=0, per={};
   if(sess){ Object.keys(sess).forEach(k=>{ if(k==="_byVariant")return; if(Array.isArray(sess[k])){ const d=sess[k].filter(r=>r&&r.done).length; if(d){per[k]=d; done+=d;} } }); }
   const rows = id => sess && sess[id] ? sess[id].map(r=>r.weight+"x"+r.reps+(r.done?"V":"")+(r.type?"("+r.type+")":"")).join(",") : null;
@@ -26,16 +27,35 @@ function summarize(){
     d1_2:rows("d1_2"), d1_3:rows("d1_3"), d1_4:rows("d1_4"), d1_5:rows("d1_5"), d1_7:rows("d1_7"), d1_10:rows("d1_10"),
     d1_5byVariant: sess && sess._byVariant && sess._byVariant.d1_5 ? Object.keys(sess._byVariant.d1_5).join("+") : null,
     hasDay3: !!g("wt_session_day3"), hasDay2: !!g("wt_session_day2"),
-    histCount: hist.length, histDates: hist.map(h=>h.date+" "+h.day+" "+h.sets).join(" / "),
-    statsIncline: (()=>{try{return JSON.parse(g("wt_variant_stats")||"{}")["인클라인 덤벨프레스"]}catch(e){return null}})(),
+    histCount: hist.length, histHead: hist.slice(0,3).map(h=>h.date+" "+h.day+" "+h.sets+"세트/"+h.volume+"kg"+(h.note?" note="+h.note:"")).join(" || "),
+    histDates: hist.map(h=>h.date+" "+h.day+" "+h.sets).join(" / "),
+    statsLt: stats? stats["라잉 트라이셉스 익스텐션"] : null,
+    statsCount: stats? Object.keys(stats).length : 0,
+    statsIncline: stats? stats["인클라인 덤벨프레스"] : null,
     hidden: g("wt_hidden_variants"), theme: g("wt_theme")
   };
 }
-function frameText(){ try{ const d=document.getElementById("phone").contentDocument; return (d.body.innerText||"").replace(/\s+\n/g,"\n").slice(0,1200); }catch(e){ return "ERR "+e; } }
+function frameText(){ try{ const d=document.getElementById("phone").contentDocument; return (d.body.innerText||"").replace(/\s+\n/g,"\n").slice(0,900); }catch(e){ return "ERR "+e; } }
+function tabProbe(){
+  const w=document.getElementById("phone").contentWindow, d=w.document;
+  const out={};
+  try{ w.setActiveTab("growth");
+    out.weekProgress = d.getElementById("weekProgress").textContent;
+    out.calCount = d.getElementById("calCount").textContent;
+    out.calToday = (()=>{ const c=Array.from(d.querySelectorAll(".cal-cell.worked")).map(x=>x.textContent+"["+x.getAttribute("data-day")+"]"); return c.join(","); })();
+    out.partSets = Array.from(d.querySelectorAll("#weeklyPartSets .part-bar-row")).map(r=>r.textContent.replace(/\s+/g," ").trim()).join(" | ");
+    out.weeklyVolBars = d.querySelectorAll("#weeklyVolChart rect").length;
+    out.logFirst = (d.querySelector("#logList .log-item")||{}).innerText||"";
+    out.alert = d.getElementById("weeklyPartAlert").textContent;
+  }catch(e){ out.growthErr = String(e); }
+  try{ w.setActiveTab("patterns"); out.patternLen = d.getElementById("patternGrid").innerText.length; }catch(e){ out.patErr = String(e); }
+  try{ w.setActiveTab("workout"); }catch(e){}
+  return out;
+}
 const out=document.getElementById("out");
 const q=new URLSearchParams(location.search);
 const c=q.get("case")||"A";
-function loadFrame(cb){ const f=document.getElementById("phone"); f.onload=()=>setTimeout(cb, 1500); f.src="./index.html?t="+Date.now(); }
+function loadFrame(cb){ const f=document.getElementById("phone"); f.onload=()=>setTimeout(cb, 1800); f.src="./index.html?t="+Date.now(); }
 (function(){
   const log=[];
   if(c==="A"||c==="D"){ seed(FIXTURES.A); }
@@ -44,6 +64,7 @@ function loadFrame(cb){ const f=document.getElementById("phone"); f.onload=()=>s
   else if(c==="E"){ seed(FIXTURES.E); }
   loadFrame(()=>{
     log.push("CASE "+c+" LOAD1 "+JSON.stringify(summarize()));
+    log.push("TABPROBE "+JSON.stringify(tabProbe()));
     log.push("TEXT1\n"+frameText());
     if(c==="D"){
       loadFrame(()=>{
