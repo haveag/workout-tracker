@@ -1450,17 +1450,21 @@
   } catch (e) {}
 })();
 
-// One-time sync (2026-12-31): Pickle 미니앱에서 진행 중인 오늘(2026-12-31) Day 1 세션을 크롬 앱으로 이관 (v20)
-// - 미니앱 wt_session_day1(체크된 세트 11개: 바벨 벤치프레스 4 · 원암 덤벨 로우 3 · 케이블 크로스오버 4)과 시작 시각만 넘긴다.
+// One-time sync (2026-12-31): Pickle 미니앱에서 진행 중인 오늘(2026-12-31) Day 1 세션과 자유 운동을 크롬 앱으로 이관 (v20)
+// - 미니앱 wt_session_day1(체크된 세트 13개: 바벨 벤치프레스 4 · 원암 덤벨 로우 3 · 케이블 크로스오버 4 · 랫풀다운(맥그립) 2)과 시작 시각을 넘긴다.
+// - 자유 운동: 라잉 트라이셉스 익스텐션 25kg 11/10/8회 (3세트, 총볼륨 725kg)를 오늘 날짜 히스토리 1건으로 추가(출석·주간 팔 세트·볼륨 호환).
 // - 이번 주(2026-12-28 시작) 크롬 세션이 이미 미니앱보다 늦게(또는 같은 시각에) 시작된 진행 중 세션이면 덮어쓰지 않는다.
 // - 히스토리·다른 날 세션·테마·크롬 앱 루틴 설정은 건드리지 않고, 오늘 선택한 종목 칩이 크롬 루틴과 다를 때만 그 슬롯을 맞춘다.
 (function() {
   if (localStorage.getItem("wt_sync_20261231_v20") === "2") return;
   const SYNC_WEEK = "2026-12-28";
   const START_TS = 1798713274309; // 2026-12-31 19:34:34 KST 미니앱 Day 1 첫 세트 시작
-  const TODAY_SESSION = {"_byVariant":{"d1_2":{"바벨 벤치프레스":[{"weight":60,"reps":10,"done":true},{"weight":60,"reps":10,"done":true},{"weight":60,"reps":6,"done":true,"type":"normal"},{"weight":40,"reps":10,"done":true}]},"d1_3":{"원암 덤벨 로우":[{"weight":20,"reps":12,"done":true},{"weight":20,"reps":13,"done":true},{"weight":20,"reps":12,"done":true},{"weight":20,"reps":6,"done":false}]},"d1_4":{"케이블 크로스오버":[{"weight":20,"reps":15,"done":true},{"weight":20,"reps":13,"done":true},{"weight":20,"reps":10,"done":true},{"weight":20,"reps":9,"done":true}]},"d1_5":{"랫풀다운 (맥그립)":[{"weight":50,"reps":12,"done":false},{"weight":50,"reps":10,"done":false},{"weight":50,"reps":7,"done":false}],"풀업":[{"weight":80,"reps":6,"done":false},{"weight":80,"reps":6,"done":false},{"weight":80,"reps":6,"done":false}]},"d1_7":{"사이드 레터럴 레이즈":[{"weight":5,"reps":15,"done":false},{"weight":5,"reps":15,"done":false},{"weight":5,"reps":13,"done":false},{"weight":5,"reps":10,"done":false}]},"d1_10":{"리버스 펙덱 플라이":[{"weight":25,"reps":15,"done":false},{"weight":25,"reps":15,"done":false},{"weight":25,"reps":11,"done":false}]}},"d1_2":[{"weight":60,"reps":10,"done":true},{"weight":60,"reps":10,"done":true},{"weight":60,"reps":6,"done":true,"type":"normal"},{"weight":40,"reps":10,"done":true}],"d1_3":[{"weight":20,"reps":12,"done":true},{"weight":20,"reps":13,"done":true},{"weight":20,"reps":12,"done":true},{"weight":20,"reps":6,"done":false}],"d1_4":[{"weight":20,"reps":15,"done":true},{"weight":20,"reps":13,"done":true},{"weight":20,"reps":10,"done":true},{"weight":20,"reps":9,"done":true}],"d1_5":[{"weight":80,"reps":6,"done":false},{"weight":80,"reps":6,"done":false},{"weight":80,"reps":6,"done":false}],"d1_7":[{"weight":5,"reps":15,"done":false},{"weight":5,"reps":15,"done":false},{"weight":5,"reps":13,"done":false},{"weight":5,"reps":10,"done":false}],"d1_10":[{"weight":25,"reps":15,"done":false},{"weight":25,"reps":15,"done":false},{"weight":25,"reps":11,"done":false}]};
-  const TODAY_DAY1 = [{"id":"d1_2","name":"수평밀기 (가슴)","pattern":"수평밀기","selected":"바벨 벤치프레스","sets":4,"weight":60,"rir":"2","targetReps":"7~10","rest":180,"memo":"초반 세트 RIR 1~2","lastReps":[10,10,6,4],"lastCompletedVariant":"바벨 벤치프레스"},{"id":"d1_3","name":"수평당기기 (등)","pattern":"수평당기기","selected":"원암 덤벨 로우","sets":4,"weight":20,"rir":"2","targetReps":"8~12","rest":90,"memo":"초반 세트 RIR 1~2","lastReps":[12,11,10,6],"lastCompletedVariant":"원암 덤벨 로우","nextWeight":22},{"id":"d1_4","name":"수평모음 (가슴)","pattern":"수평모음","selected":"케이블 크로스오버","sets":4,"weight":25,"rir":"2","targetReps":"12~15","rest":75,"memo":"초반 세트 RIR 1~2","lastReps":[12,9,7,7],"lastCompletedVariant":"케이블 크로스오버","note":"25키러로할때 첫세트 11개 해야 RIR2"},{"id":"d1_5","name":"수직당기기 (등)","pattern":"수직당기기","selected":"풀업","sets":3,"weight":80,"rir":"2","targetReps":"6~10","rest":90,"memo":"초반 세트 RIR 1~2","lastReps":[12,10,7],"lastCompletedVariant":"랫풀다운 (맥그립)"},{"id":"d1_7","name":"측면어깨","pattern":"측면어깨","selected":"사이드 레터럴 레이즈","sets":4,"weight":5,"rir":"1","targetReps":"12~15","rest":45,"memo":"마지막 4kg 드롭 · 초반 세트 RIR 1~2","lastReps":[15,15,13,10],"lastCompletedVariant":"사이드 레터럴 레이즈"},{"id":"d1_10","name":"후면어깨","pattern":"후면어깨","selected":"리버스 펙덱 플라이","sets":3,"weight":25,"rir":"1","targetReps":"12~15","rest":60,"memo":"","lastReps":[15,15,11],"lastCompletedVariant":"리버스 펙덱 플라이"}];
+  const TODAY_SESSION = {"_byVariant":{"d1_2":{"바벨 벤치프레스":[{"weight":60,"reps":10,"done":true},{"weight":60,"reps":10,"done":true},{"weight":60,"reps":6,"done":true,"type":"normal"},{"weight":40,"reps":10,"done":true}]},"d1_3":{"원암 덤벨 로우":[{"weight":20,"reps":12,"done":true},{"weight":20,"reps":13,"done":true},{"weight":20,"reps":12,"done":true},{"weight":20,"reps":6,"done":false}]},"d1_4":{"케이블 크로스오버":[{"weight":20,"reps":15,"done":true},{"weight":20,"reps":13,"done":true},{"weight":20,"reps":10,"done":true},{"weight":20,"reps":9,"done":true}]},"d1_5":{"랫풀다운 (맥그립)":[{"weight":50,"reps":12,"done":true},{"weight":50,"reps":10,"done":true},{"weight":50,"reps":7,"done":false}],"풀업":[{"weight":80,"reps":6,"done":false},{"weight":80,"reps":6,"done":false},{"weight":80,"reps":6,"done":false}]},"d1_7":{"사이드 레터럴 레이즈":[{"weight":5,"reps":15,"done":false},{"weight":5,"reps":15,"done":false},{"weight":5,"reps":13,"done":false},{"weight":5,"reps":10,"done":false}]},"d1_10":{"리버스 펙덱 플라이":[{"weight":25,"reps":15,"done":false},{"weight":25,"reps":15,"done":false},{"weight":25,"reps":11,"done":false}]}},"d1_2":[{"weight":60,"reps":10,"done":true},{"weight":60,"reps":10,"done":true},{"weight":60,"reps":6,"done":true,"type":"normal"},{"weight":40,"reps":10,"done":true}],"d1_3":[{"weight":20,"reps":12,"done":true},{"weight":20,"reps":13,"done":true},{"weight":20,"reps":12,"done":true},{"weight":20,"reps":6,"done":false}],"d1_4":[{"weight":20,"reps":15,"done":true},{"weight":20,"reps":13,"done":true},{"weight":20,"reps":10,"done":true},{"weight":20,"reps":9,"done":true}],"d1_5":[{"weight":50,"reps":12,"done":true},{"weight":50,"reps":10,"done":true},{"weight":50,"reps":7,"done":false}],"d1_7":[{"weight":5,"reps":15,"done":false},{"weight":5,"reps":15,"done":false},{"weight":5,"reps":13,"done":false},{"weight":5,"reps":10,"done":false}],"d1_10":[{"weight":25,"reps":15,"done":false},{"weight":25,"reps":15,"done":false},{"weight":25,"reps":11,"done":false}]};
+  const TODAY_DAY1 = [{"id":"d1_2","name":"수평밀기 (가슴)","pattern":"수평밀기","selected":"바벨 벤치프레스","sets":4,"weight":60,"rir":"2","targetReps":"7~10","rest":180,"memo":"초반 세트 RIR 1~2","lastReps":[10,10,6,4],"lastCompletedVariant":"바벨 벤치프레스"},{"id":"d1_3","name":"수평당기기 (등)","pattern":"수평당기기","selected":"원암 덤벨 로우","sets":4,"weight":20,"rir":"2","targetReps":"8~12","rest":90,"memo":"초반 세트 RIR 1~2","lastReps":[12,11,10,6],"lastCompletedVariant":"원암 덤벨 로우","nextWeight":22},{"id":"d1_4","name":"수평모음 (가슴)","pattern":"수평모음","selected":"케이블 크로스오버","sets":4,"weight":25,"rir":"2","targetReps":"12~15","rest":75,"memo":"초반 세트 RIR 1~2","lastReps":[12,9,7,7],"lastCompletedVariant":"케이블 크로스오버","note":"25키러로할때 첫세트 11개 해야 RIR2"},{"id":"d1_5","name":"수직당기기 (등)","pattern":"수직당기기","selected":"랫풀다운 (맥그립)","sets":3,"weight":50,"rir":"2","targetReps":"8~12","rest":90,"memo":"초반 세트 RIR 1~2","lastReps":[12,10,7],"lastCompletedVariant":"랫풀다운 (맥그립)"},{"id":"d1_7","name":"측면어깨","pattern":"측면어깨","selected":"사이드 레터럴 레이즈","sets":4,"weight":5,"rir":"1","targetReps":"12~15","rest":45,"memo":"마지막 4kg 드롭 · 초반 세트 RIR 1~2","lastReps":[15,15,13,10],"lastCompletedVariant":"사이드 레터럴 레이즈"},{"id":"d1_10","name":"후면어깨","pattern":"후면어깨","selected":"리버스 펙덱 플라이","sets":3,"weight":25,"rir":"1","targetReps":"12~15","rest":60,"memo":"","lastReps":[15,15,11],"lastCompletedVariant":"리버스 펙덱 플라이"}];
   const TODAY_MODES = {"덤벨 슈러그":"each","케이블 크로스오버":"each","바벨 OHP":"each","스미스 숄더프레스":"each","덤벨 벤트오버 레이즈":"each","숄더프레스 머신":"each","루마니안 데드리프트":"each","불가리안 스플릿 스쿼트":"each","덤벨 컬":"each","원암 덤벨 로우":"each","사이드 레터럴 레이즈":"each"};
+  const FREE_LOG = {"date":"2026-12-31","day":"자유운동","sets":3,"volume":725,"note":"자유 운동 — 라잉 트라이셉스 익스텐션 25kg 11/10/8회","items":[{"name":"라잉 트라이셉스 익스텐션","slot":"자유운동","pattern":"팔(삼두)","sets":3,"workSets":3,"maxW":25,"vol":725}]};
+  const FREE_NAME = "라잉 트라이셉스 익스텐션";
+  const FREE_STAT = {"weight":25,"lastReps":[11,10,8]};
   function syncWeekKey(d) {
     const x = new Date(d);
     x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
@@ -1506,7 +1510,7 @@
       localStorage.setItem("wt_session_week", SYNC_WEEK);
       localStorage.setItem("wt_start_day1", JSON.stringify({ week: SYNC_WEEK, ts: START_TS }));
 
-      // 오늘 선택한 종목 칩(바벨 벤치프레스·풀업)이 크롬 루틴의 현재 선택과 다를 때만 그 슬롯을 미니앱 상태로 맞춤
+      // 오늘 선택한 종목 칩(바벨 벤치프레스 등)이 크롬 루틴의 현재 선택과 다를 때만 그 슬롯을 미니앱 상태로 맞춤
       let routine = null;
       try { routine = JSON.parse(localStorage.getItem("wt_routine_day1") || "null"); } catch (e) { routine = null; }
       if (Array.isArray(routine)) {
@@ -1533,6 +1537,26 @@
         if (wmodes[k] === undefined) { wmodes[k] = TODAY_MODES[k]; modesChanged = true; }
       });
       if (modesChanged) localStorage.setItem("wt_weight_modes", JSON.stringify(wmodes));
+    }
+
+    // 자유 운동(라잉 트라이셉스 익스텐션 25kg 11/10/8회 = 3세트·725kg)을 오늘 날짜 히스토리 1건으로 추가 (중복 방지, 기존 기록은 그대로)
+    let hist = null;
+    try { hist = JSON.parse(localStorage.getItem("wt_history_log") || "null"); } catch (e) { hist = null; }
+    if (!Array.isArray(hist)) hist = [];
+    if (!hist.some(h => h && h.date === FREE_LOG.date && h.day === FREE_LOG.day)) {
+      hist.unshift(JSON.parse(JSON.stringify(FREE_LOG)));
+      localStorage.setItem("wt_history_log", JSON.stringify(hist));
+    }
+
+    // 라잉 트라이셉스 익스텐션 종목 통계: 크롬 앱에 예전 기록(25kg · 12/12/11/4)이 그대로 있거나 항목이 없을 때만 오늘 기록으로 갱신
+    let stats = null;
+    try { stats = JSON.parse(localStorage.getItem("wt_variant_stats") || "null"); } catch (e) { stats = null; }
+    if (!stats || typeof stats !== "object" || Array.isArray(stats)) stats = {};
+    const prevStatLt = stats[FREE_NAME];
+    const prevLtKey = prevStatLt && Array.isArray(prevStatLt.lastReps) ? prevStatLt.lastReps.join(",") : "";
+    if (!prevStatLt || (Number(prevStatLt.weight) === 25 && prevLtKey === "12,12,11,4")) {
+      stats[FREE_NAME] = Object.assign({}, prevStatLt || {}, FREE_STAT);
+      localStorage.setItem("wt_variant_stats", JSON.stringify(stats));
     }
     localStorage.setItem("wt_sync_20261231_v20", "2");
   } catch (e) {}
