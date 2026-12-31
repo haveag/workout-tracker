@@ -938,6 +938,7 @@
     display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;
   }
   .sets-head > span { font-size: 11px; font-weight: 800; color: var(--text-muted); }
+  .sets-hint { font-size: 10px; color: var(--text-dim); font-weight: 600; margin: -2px 0 5px 2px; }
   .aux-toggle {
     border: 1px solid var(--border); background: var(--bg-soft); color: var(--text-muted);
     font-family: var(--font); font-size: 10.5px; font-weight: 700; padding: 0 10px; min-height: 30px;
@@ -2436,6 +2437,8 @@ function migrateRoutineV24() {
             ex.selected = "덤벨 B-스탠스 RDL";
             ex.targetReps = VARIANT_REPS["덤벨 B-스탠스 RDL"] || ex.targetReps;
             ex.rest = VARIANT_REST["덤벨 B-스탠스 RDL"] || 120;
+            const stNew = getVariantStats();
+            if (!stNew["덤벨 B-스탠스 RDL"] || stNew["덤벨 B-스탠스 RDL"].weight === undefined) ex.weight = 20;
             switchSlotVariant(dk, ex, "루마니안 데드리프트", "덤벨 B-스탠스 RDL");
             changed = true;
           }
@@ -2446,6 +2449,10 @@ function migrateRoutineV24() {
             ex.selected = "인클라인 덤벨프레스";
             ex.targetReps = VARIANT_REPS["인클라인 덤벨프레스"] || "8~12";
             ex.rest = VARIANT_REST["인클라인 덤벨프레스"] || 120;
+            const stNew3 = getVariantStats();
+            if (!stNew3["인클라인 덤벨프레스"] || stNew3["인클라인 덤벨프레스"].weight === undefined) ex.weight = 20;
+            const curMemo3 = String(ex.memo || "");
+            if (!curMemo3.includes(DROP_GUARD_MEMO)) ex.memo = curMemo3 ? `${curMemo3} · ${DROP_GUARD_MEMO}` : DROP_GUARD_MEMO;
             switchSlotVariant(dk, ex, "체스트 프레스 머신", "인클라인 덤벨프레스");
             changed = true;
           }
@@ -4038,7 +4045,7 @@ function renderPlateCalc() {
       const bg = PLATE_COLORS[p] || "#94a3b8";
       const color = p === 5 ? "#0f172a" : "#fff";
       return `<div class="plate-disc" style="width:${size}px;height:${size}px;background:${bg};color:${color};">${p}</div>`;
-    }).join("<span style='color:var(--text-dim);font-weight:800;'>+</span>".repeat(0));
+    }).join("");
   }
   // 한쪽 조합 요약
   const grouped = {};
