@@ -794,6 +794,12 @@
   .t-btn.ghost { background: transparent; color: var(--text-muted); }
   .timer-dock.urgent .t-btn { border-color: rgba(239, 68, 68, 0.4); }
   .timer-dock.urgent .timer-main .t-btn.go { background: var(--red-strong); box-shadow: 0 8px 20px -6px rgba(239, 68, 68, 0.6); }
+  /* v21: 타이머 본문 클릭 → 그 타이머를 발생시킨 종목 입력칸으로 이동 */
+  .timer-dock { cursor: pointer; }
+  .timer-jump-hint {
+    flex: 0 0 auto; font-size: 19px; line-height: 1; font-weight: 700;
+    color: var(--text-dim); margin: -3px 0 0 -5px;
+  }
 
   /* Modals */
   .modal-back {
@@ -998,6 +1004,12 @@
   }
   .set-row.just-done { animation: rowFlash 0.55s ease-out; }
   .set-row.just-done .check-btn { animation: checkPop 0.32s ease; }
+  @keyframes timerJumpGlow {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); border-color: var(--accent); }
+    50% { box-shadow: 0 0 0 5px rgba(59, 130, 246, 0.22); border-color: var(--accent); }
+  }
+  .set-row.timer-jump-hl { border-color: var(--accent); animation: timerJumpGlow 0.8s ease-in-out 2; }
+  .set-row.timer-jump-hl .step-input[inputmode="numeric"] { background: var(--accent-soft); border-radius: 8px; box-shadow: inset 0 0 0 1.5px var(--accent); }
   .ex-progress { height: 4px; }
   .ex-progress-fill { transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
 
@@ -1270,12 +1282,13 @@
 <div class="bottom-stack" id="bottomStack">
 <div class="timer-dock" id="timerDock">
   <div class="timer-progress"><div class="timer-progress-fill" id="timerProgressFill"></div></div>
-  <div class="timer-main">
+  <div class="timer-main" id="timerMain" title="누르면 타이머를 발생시킨 종목 입력칸으로 이동" aria-label="휴식 타이머 — 누르면 지금 종목 입력칸으로 이동">
     <div class="timer-clock" id="timerClock">01:30</div>
     <div class="timer-label">
       <strong id="timerTitle">휴식 타이머 대기</strong>
       <span id="timerSub">세트 체크 시 자동 시작</span>
     </div>
+    <span class="timer-jump-hint" id="timerJumpHint" aria-hidden="true">›</span>
     <button class="t-btn go" id="tToggle" aria-label="시작"><span class="ic-play"></span></button>
   </div>
   <div class="timer-foot">
@@ -2865,6 +2878,10 @@ let timerLeft = 90, timerDefault = 90, timerRunning = false, timerInterval = nul
 let timerDockHidden = false;
 let wakeLock = null;
 let sharedAudioCtx = null;
+// v21: 타이머를 발생시킨 위치 { day, exId, variant, rowIdx } — 타이머 클릭 시 이 종목/세트로 이동
+let timerTarget = null;
+// 타이머 클릭 이동 횟수 — 세트 완료 직후 자동 접힘/다음 종목 이동보다 사용자의 이동을 우선시키는 토큰
+let timerNavSeq = 0;
 function saveTimerState() {
   try {
     localStorage.setItem("wt_timer_state", JSON.stringify({
@@ -2872,7 +2889,8 @@ function saveTimerState() {
       endAt: timerEndAt,
       defaultSec: timerDefault,
       left: timerLeft,
-      label: timerLabel
+      label: timerLabel,
+      target: timerTarget
     }));
   } catch (e) {}
 }
@@ -2971,8 +2989,13 @@ function renderTimer() {
     : (isUrgent ? "🔥 10초 미만! 준비하세요!" : (timerRunning ? "카운트다운 중..." : "세트 체크 시 자동 시작"));
   document.body.classList.toggle("timer-open", !timerDockHidden);
   const toggleBtn = document.getElementById("tToggle");
-  toggleBtn.innerHTML = timerRunning ? '<span class="ic-pause"></span>' : '<span class="ic-play"></span>';
-  toggleBtn.setAttribute("aria-label", timerRunning ? "일시정지" : "시작");
+  // 400ms 틱마다 innerHTML을 다시 그리면 누르는 중인 버튼 노드가 교체되어 탭이 씹힐 수 있어, 상태가 바뀔 때만 갱신
+  const toggleState = timerRunning ? "pause" : "play";
+  if (toggleBtn.dataset.state !== toggleState) {
+    toggleBtn.dataset.state = toggleState;
+    toggleBtn.innerHTML = timerRunning ? '<span class="ic-pause"></span>' : '<span class="ic-play"></span>';
+    toggleBtn.setAttribute("aria-label", timerRunning ? "일시정지" : "시작");
+  }
 }
 function tickTimer(playBeep) {
   if (!timerRunning) return;
@@ -3001,7 +3024,7 @@ function hideTimerDock() {
   const dock = document.getElementById("timerDock");
   if (dock) dock.classList.add("hidden");
 }
-function startTimer(sec, label) {
+function startTimer(sec, label, target) {
   ensureAudio();
   try {
     if ("Notification" in window && Notification.permission === "default") {
@@ -3011,6 +3034,8 @@ function startTimer(sec, label) {
   } catch (e) {}
   if (sec !== null && sec !== undefined) { timerDefault = sec; timerLeft = sec; }
   if (label) timerLabel = label;
+  // target을 넘긴 경우에만 새 위치로 교체 (일시정지→재개는 기존 위치 유지)
+  if (target !== undefined) timerTarget = target; else if (sec !== null && sec !== undefined) timerTarget = null;
   if (timerInterval) clearInterval(timerInterval);
   timerEndAt = Date.now() + timerLeft * 1000;
   timerRunning = true;
@@ -3052,6 +3077,8 @@ function restoreTimer() {
     const st = JSON.parse(raw);
     if (st.defaultSec) timerDefault = st.defaultSec;
     if (st.label) timerLabel = st.label;
+    // 저장된 위치 메타(없으면 null → 클릭 시 라벨의 종목명/최근 종목으로 폴백)
+    timerTarget = (st.target && typeof st.target === "object" && st.target.exId) ? st.target : null;
     if (st.running && st.endAt) {
       const rem = Math.max(0, Math.ceil((st.endAt - Date.now()) / 1000));
       timerEndAt = st.endAt;
@@ -3084,7 +3111,7 @@ document.getElementById("tToggle").onclick = () => {
     saveTimerState(); renderTimer();
   } else {
     if (timerLeft <= 0) timerLeft = timerDefault;
-    startTimer(null, timerLabel);
+    startTimer(null, timerLabel, timerTarget || undefined);
   }
 };
 document.getElementById("tReset").onclick = () => {
@@ -3550,6 +3577,119 @@ function jumpToNextIncomplete() {
   if (cardEl) setTimeout(() => { try { cardEl.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {} }, 80);
 }
 
+// ===== v21: 타이머 클릭 → 그 타이머를 발생시킨 종목(Day·부위 펼침·종목 칩)의 다음 세트 입력칸으로 이동 =====
+function resolveTimerTarget() {
+  const dayKeys = Object.keys(DEFAULT_DAYS);
+  const pick = (dayKey, exId) => {
+    if (!dayKey || !exId || !DEFAULT_DAYS[dayKey]) return null;
+    const routine = getRoutine(dayKey);
+    const ex = routine.find(x => x && x.id === exId);
+    return ex ? { day: dayKey, ex: ex, variant: null, rowIdx: null } : null;
+  };
+  // 1) 타이머에 저장된 위치 메타
+  if (timerTarget && timerTarget.exId) {
+    const hit = pick(timerTarget.day, timerTarget.exId);
+    if (hit) {
+      hit.variant = timerTarget.variant || null;
+      hit.rowIdx = Number.isInteger(timerTarget.rowIdx) ? timerTarget.rowIdx : null;
+      return hit;
+    }
+  }
+  // 2) 메타가 없으면(첫 배포 이전 저장 상태 등) 타이머 라벨의 종목명으로 찾기
+  const labelName = String(timerLabel || "").replace(/\s*휴식$/, "").trim();
+  if (labelName && labelName !== "타이머 대기") {
+    const order = [activeDay].concat(dayKeys.filter(k => k !== activeDay));
+    for (let i = 0; i < order.length; i++) {
+      const dk = order[i];
+      const ex = getRoutine(dk).find(x => x && ((x.selected || x.name) === labelName || x.name === labelName));
+      if (ex) return { day: dk, ex: ex, variant: labelName, rowIdx: null };
+    }
+  }
+  // 3) 최근 체크한 종목 → 4) 지금 Day의 첫 미완료 종목 → 첫 종목
+  const curRoutine = getRoutine(activeDay);
+  const session = getTodaySession(activeDay, curRoutine);
+  let ex = lastCheckedExId ? curRoutine.find(x => x && x.id === lastCheckedExId) : null;
+  if (!ex) {
+    ex = curRoutine.find(item => {
+      const rr = session[item.id] || [];
+      return rr.length === 0 || rr.some(r => r && !r.done);
+    }) || curRoutine[0];
+  }
+  return ex ? { day: activeDay, ex: ex, variant: null, rowIdx: null } : null;
+}
+
+function jumpToTimerTarget() {
+  const t = resolveTimerTarget();
+  if (!t) { flashToast("이동할 종목을 찾지 못했어요"); return; }
+  const ex = t.ex;
+  const day = t.day;
+  timerNavSeq++;
+  // 1) 오늘 운동 탭으로 전환 + 타이머를 발생시킨 Day로 전환
+  if (activeTab !== "workout") setActiveTab("workout");
+  if (activeDay !== day) {
+    activeDay = day;
+    sessionStorage.setItem("wt_active_day", day);
+  }
+  if (chipEditExId) setChipEditMode(null);
+  // 2) 타이머를 발생시킨 종목 칩이 지금 선택된 칩과 다르면 그 칩으로 되돌려 세트 줄이 보이게 함
+  const curVariant = ex.selected || ex.name;
+  if (t.variant && t.variant !== curVariant && getOptionsForPattern(ex.pattern).includes(t.variant)) {
+    selectVariantForExercise(day, ex.id, t.variant);
+  }
+  // 3) 해당 종목 카드 아코디언 펼치기
+  expandedExId = ex.id;
+  sessionStorage.setItem("wt_expanded_ex", ex.id);
+  tipOpenExId = null;
+  swipedRowKey = null;
+  lastCheckedExId = ex.id;
+  sessionStorage.setItem("wt_last_checked_ex", ex.id);
+  renderWorkout();
+
+  // 4) 다음 미완료 세트(모두 완료면 마지막 세트) 개수 입력칸으로 스크롤 + 포커스 + 강조
+  const routine = getRoutine(day);
+  const session = getTodaySession(day, routine);
+  const rows = session[ex.id] || [];
+  let rowIdx = t.rowIdx;
+  if (!Number.isInteger(rowIdx) || rowIdx < 0 || rowIdx >= rows.length) {
+    rowIdx = rows.findIndex(r => r && !r.done);
+    if (rowIdx < 0) rowIdx = Math.max(0, rows.length - 1);
+  }
+  setTimeout(() => {
+    const cardEl = document.querySelector(`.ex-card[data-ex-id="${ex.id}"]`);
+    if (!cardEl) return;
+    const rowEl = cardEl.querySelector(`.set-row[data-row="${rowIdx}"]`) || cardEl.querySelector(".set-row");
+    if (!rowEl) return;
+    try { rowEl.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) { try { rowEl.scrollIntoView(); } catch (e2) {} }
+    rowEl.classList.remove("timer-jump-hl");
+    void rowEl.offsetWidth;
+    rowEl.classList.add("timer-jump-hl");
+    clearTimeout(jumpToTimerTarget._hl);
+    jumpToTimerTarget._hl = setTimeout(() => { try { rowEl.classList.remove("timer-jump-hl"); } catch (e) {} }, 2400);
+    const repsInput = rowEl.querySelector('.step-input[inputmode="numeric"]') || rowEl.querySelector(".step-input");
+    if (repsInput) {
+      setTimeout(() => {
+        try { repsInput.focus({ preventScroll: true }); } catch (e) { try { repsInput.focus(); } catch (e2) {} }
+        // 모바일 키보드가 올라와 화면이 줄어도 입력칸이 화면 가운데에 남도록 한 번 더 맞춤
+        setTimeout(() => { try { rowEl.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {} }, 280);
+      }, 140);
+    }
+  }, 60);
+}
+(function initTimerJump() {
+  const dock = document.getElementById("timerDock");
+  if (!dock) return;
+  dock.addEventListener("click", (e) => {
+    // -15초/+15초/+30초/일시정지·재개/초기화·스킵/닫기 버튼은 원래 버튼 동작만
+    // 캐치 단계에서 판정: 버튼 핸들러가 아이콘 span을 교체해도 클릭 대상을 놓치지 않게 composedPath까지 확인
+    const path = (typeof e.composedPath === "function") ? e.composedPath() : null;
+    const onButton = path
+      ? path.some(n => n && n.tagName === "BUTTON")
+      : !!(e.target && e.target.closest && e.target.closest("button"));
+    if (onButton) return;
+    jumpToTimerTarget();
+  }, true);
+})();
+
 function renderWorkout() {
   renderDayPills();
   renderSplitTip();
@@ -3956,7 +4096,11 @@ function renderWorkout() {
           lastCheckedExId = ex.id;
           sessionStorage.setItem("wt_last_checked_ex", ex.id);
           justCheckedKey = rowKey;
-          startTimer(ex.rest || 60, `${activeVariant} 휴식`);
+          // 다음 미완료 세트(뒤쪽 우선, 없으면 아무 미완료, 전부 완료면 지금 세트)를 기억
+          let nextIdx = rows.findIndex((r, i) => i > idx && r && !r.done);
+          if (nextIdx < 0) nextIdx = rows.findIndex(r => r && !r.done);
+          if (nextIdx < 0) nextIdx = idx;
+          startTimer(ex.rest || 60, `${activeVariant} 휴식`, { day: activeDay, exId: ex.id, variant: activeVariant, rowIdx: nextIdx });
         }
         saveTodaySession(activeDay, session);
         renderWorkout();
@@ -3966,7 +4110,9 @@ function renderWorkout() {
         // 한 종목의 모든 세트 완료 → 0.42초 뒤 접고 다음 미완료 종목 자동 펼침
         if (row.done && rows.length > 0 && rows.every(r => r && r.done)) {
           const finishedId = ex.id;
+          const navSeqAtCheck = timerNavSeq;
           setTimeout(() => {
+            if (navSeqAtCheck !== timerNavSeq) return; // 타이머를 눌러 이동한 날에는 자동 접힘/다음 종목 이동을 건너뜀
             if (activeTab !== "workout") return;
             if (expandedExId !== finishedId) return; // 그 사이 사용자가 직접 접거나 다른 카드를 열었으면 건너뜀
             const curRoutine = getRoutine(activeDay);
@@ -3994,7 +4140,11 @@ function renderWorkout() {
       saveTodaySession(activeDay, session);
       renderWorkout();
     };
-    card.querySelector(`[data-rest="${ex.id}"]`).onclick = () => startTimer(ex.rest || 60, `${activeVariant} 휴식`);
+    card.querySelector(`[data-rest="${ex.id}"]`).onclick = () => {
+      let restIdx = rows.findIndex(r => r && !r.done);
+      if (restIdx < 0) restIdx = Math.max(0, rows.length - 1);
+      startTimer(ex.rest || 60, `${activeVariant} 휴식`, { day: activeDay, exId: ex.id, variant: activeVariant, rowIdx: restIdx });
+    };
     card.querySelector(`[data-edit="${ex.id}"]`).onclick = () => openModal(ex);
     const plateBtn = card.querySelector(`[data-plate="${ex.id}"]`);
     if (plateBtn) plateBtn.onclick = (e) => { e.stopPropagation(); openPlateCalc(ex, activeVariant, rows); };
